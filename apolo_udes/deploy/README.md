@@ -77,6 +77,11 @@ node deploy\limpieza.js ..\claves\serviceAccount.json            # simula y escr
 node deploy\limpieza.js ..\claves\serviceAccount.json --aplicar  # borra
 ```
 
+`--aplicar` se detiene si la ceremonia configurada en Ajustes no está guardada
+en el Histórico (pantalla Histórico > "Guardar ceremonia actual"), para no
+perder sus números. Al limpiar datos de **prueba** no hace falta guardarla:
+agrega `--sin-historico`. La colección `historico_ceremonias` nunca se borra.
+
 Borra 36 documentos de prueba y conserva 19 (el graduando protegido
 `8GikxFi3DOqkqUfe7u1m` con sus 2 cupos y sus 2 invitados, `configuracion`,
 `directivos`, `usuarios` y `auditoria`). Antes de `--aplicar`, copia de

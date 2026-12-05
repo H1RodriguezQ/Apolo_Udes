@@ -18,12 +18,13 @@ import 'usuarios/usuarios_screen.dart';
 import 'directivos/directivos_screen.dart';
 import 'bitacora/bitacora_screen.dart';
 import 'configuracion_screen.dart';
+import 'historico/historico_screen.dart';
 
 /// Armazón de la app después de iniciar sesión: el menú lateral a la
 /// izquierda y la pantalla elegida a la derecha. Cada pantalla dibuja su
 /// propio encabezado (título, datos y botones), como en el lienzo.
 ///
-/// El menú del administrador tiene las 6 opciones del diseño. Recordatorio,
+/// El menú del administrador tiene las 6 opciones del diseño más Histórico. Recordatorio,
 /// Bitácora y Usuarios no salen en el menú: se abren desde un botón
 /// o enlace y el menú deja marcada la opción de la que vienen (ver
 /// navegacion.dart).
@@ -39,6 +40,7 @@ class HomeScreen extends StatelessWidget {
     Nav.invitados: const InvitacionesScreen(),
     Nav.directivos: const DirectivosScreen(),
     Nav.ceremonia: const CeremoniaScreen(),
+    Nav.historico: const HistoricoScreen(),
     Nav.ajustes: const ConfiguracionScreen(),
     Nav.recordatorio: const NotificacionesScreen(),
     Nav.bitacora: const BitacoraScreen(),
