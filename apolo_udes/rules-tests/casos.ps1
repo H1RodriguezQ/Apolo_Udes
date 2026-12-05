@@ -107,7 +107,9 @@ function Lote([string]$g, [string]$inv, [string]$docPorDefecto, [hashtable]$extr
     @{ update = @{ name = "$ruta/invitados_documentos/${g}_${doc}"; fields = @{ graduandoId = S $g; documento = S $doc; invitadoId = S $inv } } },
     @{ update = @{ name = $invPath; fields = $campos } },
     @{ transform = @{ document = $invPath; fieldTransforms = @(@{ fieldPath = 'fechaRegistro'; setToServerValue = 'REQUEST_TIME' }) } },
-    @{ update = @{ name = "$ruta/graduandos_publico/$g"; fields = @{ nombre = S 'Graduando Prueba'; nombreCompleto = S 'Graduando Prueba'; invitadosPermitidos = N 2; cuposUsados = N 1 } } }
+    # Como la pagina: solo se sube el contador (updateMask), sin reescribir
+    # el resto del espejo (inicioRegistro, nombre...).
+    @{ update = @{ name = "$ruta/graduandos_publico/$g"; fields = @{ cuposUsados = N 1 } }; updateMask = @{ fieldPaths = @('cuposUsados') } }
   )
 }
 
@@ -140,7 +142,8 @@ $gA = "ga-$run"
 $gB = "gb-$run"
 foreach ($g in @($gA, $gB)) {
   $null = Escribir graduandos $g @{ nombre = S 'Graduando Prueba'; invitadosPermitidos = N 2 } $owner
-  $null = Escribir graduandos_publico $g @{ nombre = S 'Graduando Prueba'; nombreCompleto = S 'Graduando Prueba'; invitadosPermitidos = N 2; cuposUsados = N 0 } $owner
+  # inicioRegistro: el graduando ya abrio su enlace (empieza su tiempo de 5 a 7 min).
+  $null = Escribir graduandos_publico $g @{ nombre = S 'Graduando Prueba'; nombreCompleto = S 'Graduando Prueba'; invitadosPermitidos = N 2; cuposUsados = N 0; inicioRegistro = T ([DateTime]::UtcNow) } $owner
 }
 $null = Escribir configuracion 'evento' @{ lugar = S 'Auditorio Prueba'; ciudad = S 'Bucaramanga' } $owner
 

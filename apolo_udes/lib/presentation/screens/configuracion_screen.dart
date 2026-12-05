@@ -22,6 +22,14 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
   // Último día en que los graduandos pueden registrar invitados. Vacío =
   // registro abierto. Lo hace cumplir firestore.rules (registroAbierto).
   DateTime? _cierreRegistro;
+  // Minutos que tiene cada graduando para registrar a sus invitados, desde
+  // la PRIMERA vez que abre su enlace (pedido de la Dirección por el pico de
+  // registros: entre 5 y 7). Vencido el tiempo, no puede registrar más,
+  // aunque recargue: lo hace cumplir firestore.rules (tiempoDelGraduando).
+  static const _opcionesMinutosRegistro = [5, 6, 7];
+  int _minutosRegistro = 7;
+  // Minutos sin uso tras los que se cierra la sesión del administrador.
+  int _minutosInactividad = 10;
   bool _guardando = false;
   bool _cargando = true;
   final _aforoCtrl = TextEditingController();
@@ -112,6 +120,13 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
       if (doc.exists) {
         final data = doc.data()!;
 
+        if (data['minutosRegistro'] is int && _opcionesMinutosRegistro.contains(data['minutosRegistro'])) {
+          _minutosRegistro = data['minutosRegistro'] as int;
+        }
+        if (data['minutosInactividad'] is int &&
+            AppProvider.minutosInactividadOpciones.contains(data['minutosInactividad'])) {
+          _minutosInactividad = data['minutosInactividad'] as int;
+        }
         if (data['cierreRegistro'] is Timestamp) {
           _cierreRegistro = (data['cierreRegistro'] as Timestamp).toDate();
         }
@@ -285,17 +300,23 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
         // Lo que imprime la invitación por correo (ver Codigo.gs).
         'numeroCeremonia': numeroCeremonia,
         'lugarCeremonia': lugarCeremonia,
-        // Se cierra al final de ese día (23:59:59).
-        if (_cierreRegistro != null)
-          'cierreRegistro': Timestamp.fromDate(DateTime(
-              _cierreRegistro!.year, _cierreRegistro!.month, _cierreRegistro!.day, 23, 59, 59)),
+        // Se cierra al final de ese día (23:59:59). Sin fecha se borra el
+        // campo (con merge no basta con omitirlo).
+        'cierreRegistro': _cierreRegistro == null
+            ? FieldValue.delete()
+            : Timestamp.fromDate(DateTime(
+                _cierreRegistro!.year, _cierreRegistro!.month, _cierreRegistro!.day, 23, 59, 59)),
+        'minutosRegistro': _minutosRegistro,
+        'minutosInactividad': _minutosInactividad,
         'actualizadoPor':
             context.read<AppProvider>().usuarioActual?.correo ?? 'admin',
         'actualizadoEn': FieldValue.serverTimestamp(),
-      });
+        // merge: no se borran campos que esta pantalla no maneja.
+      }, SetOptions(merge: true));
 
       if (!mounted) return;
       context.read<AppProvider>().setAforoDisponible(aforoValor);
+      context.read<AppProvider>().setMinutosInactividad(_minutosInactividad);
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -421,6 +442,41 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
                 ],
               ],
             ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: CampoConEtiqueta(
+                  etiqueta: 'Tiempo para registrar invitados',
+                  nota: '(desde que el graduando abre su enlace)',
+                  campo: DropdownButtonFormField<int>(
+                    initialValue: _minutosRegistro,
+                    items: [
+                      for (final m in _opcionesMinutosRegistro)
+                        DropdownMenuItem(value: m, child: Text('$m minutos', style: AppTextStyles.mono(size: 15))),
+                    ],
+                    onChanged: (v) => setState(() => _minutosRegistro = v ?? _minutosRegistro),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: CampoConEtiqueta(
+                  etiqueta: 'Cerrar sesión del admin sin uso',
+                  nota: '(avisa 1 minuto antes)',
+                  campo: DropdownButtonFormField<int>(
+                    initialValue: _minutosInactividad,
+                    items: [
+                      for (final m in AppProvider.minutosInactividadOpciones)
+                        DropdownMenuItem(value: m, child: Text('$m minutos', style: AppTextStyles.mono(size: 15))),
+                    ],
+                    onChanged: (v) => setState(() => _minutosInactividad = v ?? _minutosInactividad),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           CampoConEtiqueta(etiqueta: 'Lugar', campo: TextField(controller: _lugarCtrl, decoration: const InputDecoration(hintText: 'Auditorio Mayor'))),

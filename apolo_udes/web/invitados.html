@@ -115,6 +115,15 @@
     .boton.secundario:hover{background:#f3ecdc}
     .final p.cerrar-nota{font-style:italic;font-size:14px;color:var(--texto-suave);margin-top:14px}
 
+    /* Contador del tiempo para registrar: queda pegado arriba mientras el
+       graduando baja por el formulario. Se pone dorado/rojo al final. */
+    .reloj{position:sticky;top:0;z-index:5;display:none;align-items:center;justify-content:space-between;gap:12px;
+      background:var(--azul-hondo);color:#fff;border:1px solid var(--dorado);padding:10px 16px;margin-bottom:18px;
+      font-family:var(--sans);font-size:12px;letter-spacing:1px}
+    .reloj b{font-family:var(--sans);font-size:20px;font-weight:600;letter-spacing:1px;font-variant-numeric:tabular-nums}
+    .reloj.poco{background:#7a5f2f}
+    .reloj.ultimo{background:var(--error)}
+
     /* Pie con la tira de logos oficiales */
     .pie{max-width:560px;margin:8px auto 0;padding:10px 16px 34px;text-align:center}
     .pie img{width:100%;max-width:420px;height:auto;display:block;margin:0 auto}
@@ -163,6 +172,13 @@
 <div class="contenedor">
 
   <main id="vista-registro">
+
+    <!-- Tiempo que le queda a este graduando para registrar (5 a 7 minutos
+         desde la primera vez que abrió el enlace; no se reinicia). -->
+    <div class="reloj" id="reloj" role="timer" aria-live="off">
+      <span>TIEMPO PARA REGISTRAR</span>
+      <b id="reloj-valor">--:--</b>
+    </div>
 
     <!-- Carga -->
     <section class="tarjeta centro" id="loading">
@@ -298,6 +314,95 @@
   // reglas de Firestore; este valor solo sirve para dibujar el formulario.
   const INVITADOS_BASE = 2;
 
+  // Tiempo para registrar (pedido de la Dirección por el pico): cada
+  // graduando tiene `minutosRegistro` minutos (5 a 7, lo pone el admin en
+  // Ajustes; 7 si no hay valor) desde la PRIMERA vez que abre su enlace.
+  // Esa hora la guarda el servidor una sola vez (inicioRegistro en
+  // graduandos_publico), así que recargar no da más tiempo. Lo hacen cumplir
+  // las reglas (tiempoDelGraduando); aquí se muestra la cuenta regresiva.
+  const MINUTOS_DEFECTO = 7;
+  function mensajeCerrado() {
+    mostrarError(
+      'Se acabó el tiempo para registrar',
+      `Tenías ${window.minutosRegistro || MINUTOS_DEFECTO} minutos desde la primera vez que abriste este enlace ` +
+      'y ese tiempo ya terminó. Si necesitas ayuda, comunícate con la Dirección de Graduados.'
+    );
+  }
+
+  // Marca (una sola vez) la primera apertura del enlace con la hora del
+  // servidor y devuelve esa hora en milisegundos, o null si no se pudo.
+  async function obtenerInicio(grad) {
+    const { db, doc, getDoc, writeBatch, serverTimestamp, graduandoId } = window.apolo;
+    if (grad.inicioRegistro && typeof grad.inicioRegistro.toMillis === 'function') {
+      return grad.inicioRegistro.toMillis();
+    }
+    const ref = doc(db, 'graduandos_publico', graduandoId);
+    try {
+      const lote = writeBatch(db);
+      lote.update(ref, { inicioRegistro: serverTimestamp() });
+      await lote.commit();
+    } catch (e) {
+      // Puede fallar porque otra pestaña ya lo marcó: se vuelve a leer.
+    }
+    try {
+      const otra = await getDoc(ref);
+      const ini = otra.exists() ? otra.data().inicioRegistro : null;
+      return ini && typeof ini.toMillis === 'function' ? ini.toMillis() : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Muchos celulares tienen la hora corrida. Firebase Hosting responde con
+  // la hora del servidor en la cabecera Date; con ella se corrige el reloj
+  // (precisión de un segundo, suficiente). Si falla, se usa la del celular.
+  async function medirDesfase() {
+    try {
+      const antes = Date.now();
+      const res = await fetch(window.location.pathname, { method: 'HEAD', cache: 'no-store' });
+      const fecha = Date.parse(res.headers.get('date') || '');
+      // La cabecera viene truncada al segundo: se suma medio segundo.
+      if (!isNaN(fecha)) window.desfase = fecha + 500 - (antes + Date.now()) / 2;
+    } catch (e) { /* sin desfase */ }
+  }
+
+  // ¿Ya se le acabó el tiempo?
+  function ventanaCerrada() {
+    const v = window.ventana;
+    return !!v && (Date.now() + (window.desfase || 0)) >= v.fin;
+  }
+
+  // El reloj se calcula contra la hora de fin (no restando de a un segundo)
+  // para que no se atrase si el celular duerme la pestaña. `desfase` corrige
+  // la hora del celular con la del servidor.
+  function iniciarReloj(fin) {
+    const reloj = document.getElementById('reloj');
+    const valor = document.getElementById('reloj-valor');
+    reloj.style.display = 'flex';
+
+    function pintar() {
+      const tope = (window.minutosRegistro || MINUTOS_DEFECTO) * 60000;
+      const resta = Math.min(tope, Math.max(0, fin - (Date.now() + (window.desfase || 0))));
+      const s = Math.ceil(resta / 1000);
+      valor.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      reloj.classList.toggle('poco', s <= 120 && s > 30);
+      reloj.classList.toggle('ultimo', s <= 30);
+      if (s === 60) reloj.setAttribute('aria-live', 'assertive'); // avisa al lector de pantalla
+      if (resta > 0) return;
+
+      clearInterval(window.relojId);
+      document.removeEventListener('visibilitychange', pintar);
+      window.ventanaVencida = true;
+      // Si ya está enviando, se deja terminar: las reglas deciden qué entra.
+      if (window.enviando) return;
+      mensajeCerrado();
+    }
+
+    pintar();
+    window.relojId = setInterval(pintar, 1000);
+    document.addEventListener('visibilitychange', pintar);
+  }
+
   // El error se ve igual venga de donde venga (sin id, graduando inexistente,
   // sin cupos o fallo al registrar): se esconde toda la vista del registro.
   function mostrarError(titulo, texto) {
@@ -307,6 +412,9 @@
     document.getElementById('error-card').style.display = 'block';
   }
   window.mostrarError = mostrarError;
+  // Las usa el script de registro (más abajo), que no es un módulo.
+  window.ventanaCerrada = ventanaCerrada;
+  window.mensajeCerrado = mensajeCerrado;
 
   if (!graduandoId) {
     mostrarError('Enlace inválido', 'Este enlace no es válido. Verifica el correo recibido.');
@@ -345,12 +453,15 @@
       // en "—" y el registro sigue funcionando igual.
       let ceremonia = '—';
       let cierre = null; // fecha de cierre del registro que pone el admin
+      let minutos = MINUTOS_DEFECTO;
       try {
         const evento = await getDoc(doc(db, 'configuracion', 'evento'));
         const n = evento.exists() ? evento.data().numeroCeremonia : null;
         if (Number.isInteger(n)) ceremonia = 'N.º ' + n;
         const c = evento.exists() ? evento.data().cierreRegistro : null;
         if (c && typeof c.toDate === 'function') cierre = c.toDate();
+        const m = evento.exists() ? evento.data().minutosRegistro : null;
+        if (Number.isInteger(m) && m >= 5 && m <= 7) minutos = m;
       } catch (e) { /* lectura secundaria: no bloquea el registro */ }
 
       // Registro cerrado: las reglas ya lo rechazan en el servidor; aquí solo
@@ -419,6 +530,22 @@
           </div>`;
         container.appendChild(card);
       }
+
+      // Desde aquí corre su tiempo (o sigue corriendo, si ya había abierto
+      // el enlace antes). Se mide el desfase del reloj del celular contra el
+      // del servidor para que la cuenta regresiva coincida con las reglas.
+      window.minutosRegistro = minutos;
+      const [inicio] = await Promise.all([obtenerInicio(grad), medirDesfase()]);
+      if (inicio === null) {
+        mostrarError('No se pudo abrir el registro', 'Revisa tu conexión a internet y vuelve a abrir el enlace.');
+        return;
+      }
+      window.ventana = { fin: inicio + minutos * 60000 };
+      if (ventanaCerrada()) {
+        mensajeCerrado();
+        return;
+      }
+      iniciarReloj(window.ventana.fin);
 
       document.getElementById('info-graduando').style.display = 'block';
       document.getElementById('formulario').style.display = 'block';
@@ -641,6 +768,7 @@
 
     btn.disabled = true;
     btn.textContent = 'Registrando…';
+    window.enviando = true;
 
     // 2. Registrar cada invitado en el siguiente cupo libre. Cada registro es
     // un lote atómico (invitado + cupo + índice único + contador).
@@ -659,14 +787,23 @@
     } catch (e) {
       console.error(e);
       alert('Error al registrar. Intenta de nuevo.');
+      window.enviando = false;
       // Se reactiva el botón solo si la autorización sigue marcada.
       btn.disabled = !document.getElementById('autoriza').checked;
       btn.textContent = 'Registrar invitados';
       return;
     }
 
-    // 3. Resultado.
+    // 3. Resultado. El reloj ya no hace falta.
+    clearInterval(window.relojId);
     document.getElementById('vista-registro').style.display = 'none';
+
+    // Si el tiempo se acabó mientras enviaba, las reglas rechazan el lote y
+    // parecería un documento repetido: se dice la causa real.
+    if (r.ok === 0 && (window.ventanaVencida || window.ventanaCerrada())) {
+      window.mensajeCerrado();
+      return;
+    }
 
     if (r.ok === 0) {
       if (r.duplicado > 0) {
@@ -704,7 +841,9 @@
     });
 
     const detalles = [];
-    if (r.duplicado > 0) detalles.push(`${r.duplicado} ya registrado(s)`);
+    if ((window.ventanaVencida || window.ventanaCerrada()) && (r.duplicado > 0 || r.error > 0)) {
+      detalles.push('el tiempo del registro terminó antes de enviar a todos');
+    } else if (r.duplicado > 0) detalles.push(`${r.duplicado} ya registrado(s)`);
     if (r.error > 0) detalles.push(`${r.error} no se pudo(ron) registrar`);
 
     if (detalles.length) {

@@ -50,6 +50,17 @@ el día siguiente la página muestra *"El registro de invitados está cerrado"* 
 las reglas rechazan cualquier registro, aunque alguien intente saltarse la página.
 El administrador puede seguir agregando invitados desde la app.
 
+**Tiempo por graduando (pedido de la Dirección por el pico).** Cada graduando
+tiene 5, 6 o 7 minutos (**Ajustes → Tiempo para registrar invitados**, 7 por
+defecto) desde la **primera** vez que abre su enlace. Esa hora la guarda el
+servidor una sola vez en `graduandos_publico/{id}.inicioRegistro`; la página
+muestra un reloj y, al llegar a cero, *"Se acabó el tiempo para registrar"*.
+Recargar o abrir el enlace en otro celular no da más tiempo: las reglas
+(`tiempoDelGraduando`) rechazan el registro con la hora del servidor. Si hace
+falta darle más tiempo a alguien, el administrador borra ese campo en la
+consola de Firebase (o le registra los invitados desde la app). Pruebas:
+`rules-tests/tiempo-registro.test.mjs` (15 casos).
+
 ### 4. Respaldo antes de cada ceremonia (S-18)
 ```powershell
 cd C:\Apolo-Udes\admin-scripts

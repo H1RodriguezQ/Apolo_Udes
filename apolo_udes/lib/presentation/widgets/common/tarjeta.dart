@@ -100,7 +100,7 @@ class BarraAvance extends StatelessWidget {
         borderRadius: BorderRadius.circular(2),
         child: LinearProgressIndicator(
           value: fraccion,
-          minHeight: 10,
+          minHeight: 14,
           backgroundColor: AppColors.pista,
           color: AppColors.boton,
         ),
@@ -115,7 +115,9 @@ class BarraAvance extends StatelessWidget {
               Row(
                 children: [
                   Expanded(child: Text(nombre, style: AppTextStyles.body.copyWith(fontSize: 15))),
-                  Text('$valor / $total · ${(fraccion * 100).round()} %', style: AppTextStyles.mono(size: 14)),
+                  Text('${(fraccion * 100).round()} %', style: AppTextStyles.mono(size: 17, peso: FontWeight.w700)),
+                  const SizedBox(width: 8),
+                  Text('($valor de $total)', style: AppTextStyles.mono(size: 13, color: AppColors.textSecondary)),
                 ],
               ),
               const SizedBox(height: 6),
@@ -135,15 +137,15 @@ class BarraAvance extends StatelessWidget {
         children: [
           SizedBox(width: 230, child: Text(nombre, style: AppTextStyles.body.copyWith(fontSize: 15))),
           Expanded(child: barra),
-          // "3 / 7" y debajo el porcentaje, para que se lea rápido cuánto falta.
+          // El porcentaje grande y en negrita (lo primero que se busca) y
+          // debajo "3 de 7", para que se lea rápido cuánto falta.
           SizedBox(
             width: 110,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('$valor / $total', style: AppTextStyles.mono(size: 15)),
-                Text('${(fraccion * 100).round()} %',
-                    style: AppTextStyles.mono(size: 12, color: AppColors.textSecondary)),
+                Text('${(fraccion * 100).round()} %', style: AppTextStyles.mono(size: 18, peso: FontWeight.w700)),
+                Text('$valor de $total', style: AppTextStyles.mono(size: 13, color: AppColors.textSecondary)),
               ],
             ),
           ),

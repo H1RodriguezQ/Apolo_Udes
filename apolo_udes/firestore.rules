@@ -11,13 +11,25 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------- helpers
 
-    // Registro publico abierto: si el administrador fijo `cierreRegistro`
-    // en configuracion/evento, solo se puede registrar antes de esa hora.
-    function registroAbierto() {
-      let evento = /databases/$(database)/documents/configuracion/evento;
-      return !exists(evento)
-        || !('cierreRegistro' in get(evento).data)
-        || request.time < get(evento).data.cierreRegistro;
+    // Registro publico abierto. Dos controles:
+    // 1. `cierreRegistro` (configuracion/evento): ultimo dia para registrar.
+    // 2. Tiempo por graduando (pedido de la Direccion por el pico): desde la
+    //    PRIMERA vez que abre su enlace, la pagina guarda `inicioRegistro`
+    //    (hora del servidor, una sola vez) en graduandos_publico. Solo puede
+    //    registrar durante `minutosRegistro` minutos (5 a 7, por defecto 7);
+    //    despues queda cerrado para el, aunque recargue la pagina.
+    function registroAbierto(graduandoId) {
+      let ruta = /databases/$(database)/documents/configuracion/evento;
+      let evento = exists(ruta) ? get(ruta).data : {};
+      return (!('cierreRegistro' in evento) || request.time < evento.cierreRegistro)
+        && tiempoDelGraduando(graduandoId, evento.get('minutosRegistro', 7));
+    }
+
+    function tiempoDelGraduando(graduandoId, minutos) {
+      let pub = get(/databases/$(database)/documents/graduandos_publico/$(graduandoId)).data;
+      return minutos is int
+        && pub.get('inicioRegistro', null) is timestamp
+        && request.time < pub.inicioRegistro + duration.value(minutos, 'm');
     }
 
     function autenticado() {
@@ -182,12 +194,25 @@ service cloud.firestore {
         && getAfter(rutaCupo(graduandoId, request.resource.data.cuposUsados))
              .data.graduandoId == graduandoId
         && cuposInferioresOcupados(graduandoId, request.resource.data.cuposUsados);
+
+      // La pagina marca, UNA sola vez, cuando el graduando abrio su enlace
+      // por primera vez. Lo pone el servidor (no se puede adelantar ni
+      // atrasar) y nadie salvo el admin lo puede cambiar despues.
+      allow update: if
+           soloCambia(['inicioRegistro'])
+        && !('inicioRegistro' in resource.data)
+        && request.resource.data.inicioRegistro == request.time;
     }
 
     match /configuracion/{documento} {
       allow get: if true;
       allow list: if esStaff();
-      allow write: if esAdmin();
+      allow delete: if esAdmin();
+      // El tiempo por graduando para registrar invitados es de 5 a 7 minutos.
+      allow create, update: if esAdmin()
+        && request.resource.data.get('minutosRegistro', 7) is int
+        && request.resource.data.get('minutosRegistro', 7) >= 5
+        && request.resource.data.get('minutosRegistro', 7) <= 7;
     }
 
     // -------------------------------------------------------------------- cupos
@@ -263,7 +288,7 @@ service cloud.firestore {
                .data.get('nombreCompleto', '')
         // Despues de la fecha de cierre que pone el administrador en Ajustes
         // ya no se pueden registrar invitados desde la pagina publica.
-        && registroAbierto()
+        && registroAbierto(request.resource.data.graduandoId)
         // Nombre y correo con el MISMO patron que exige la pagina publica y
         // que valida validadores_graduando.dart: no se cuela nada que la app
         // ya rechazaria (tampoco HTML, comillas ni otros caracteres).
