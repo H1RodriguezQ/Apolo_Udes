@@ -12,7 +12,8 @@
   - App Check: si existen los archivos de C:\Apolo-Udes\claves, se pasan
     las claves al compilar (nunca quedan escritas en el código):
       appcheck-token.txt  -> token de depuración de las tablets
-      recaptcha-key.txt   -> clave del sitio de reCAPTCHA v3 (web)
+      recaptcha-key.txt   -> (opcional) otra clave del sitio de reCAPTCHA; si no
+                             está, se usa la de lib/main.dart
 #>
 param([Parameter(Mandatory)][ValidateSet('apk', 'web')] [string]$destino)
 $ErrorActionPreference = 'Stop'

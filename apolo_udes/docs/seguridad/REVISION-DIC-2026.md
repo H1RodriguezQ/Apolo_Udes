@@ -26,7 +26,7 @@ Storage, roles, páginas públicas, código QR en la entrada, servidor de correo
 
 | # | Gravedad | Hallazgo | Estado |
 |---|---|---|---|
-| 1 | Alta | App Check apagado: cualquiera que copie la configuración puede escribir en el registro público con un script, sin pasar por la página. | Falta la clave del sitio y activarlo en la consola (lo hace el administrador). |
+| 1 | Alta | App Check apagado: cualquiera que copie la configuración puede escribir en el registro público con un script, sin pasar por la página. | **Registrado (5-dic):** clave de Fraud Defense creada, app web registrada y clave puesta en las páginas. Falta publicar, mirar las métricas unos días y pulsar **Aplicar** en Firestore. Las tablets siguen sin registrar. |
 | 2 | Alta | El reloj de 5–7 min empezaba al **abrir** el enlace. Los antivirus del correo (por ejemplo Safe Links de Outlook) abren los enlaces solos para revisarlos y podían gastar el tiempo del graduando antes de que él lo viera. | **Corregido:** el tiempo empieza al tocar "Empezar a registrar". |
 | 3 | Alta (disponibilidad) | Cuota de correos: un Gmail personal manda unos 100 correos al día. Al acabarse, los enlaces de registro quedaban marcados como "error" y las campañas a medias no se retomaban. | **Mitigado:** al acabarse la cuota el servidor se detiene y deja todo pendiente para el día siguiente; las campañas grandes siguen por partes donde quedaron. Falta decidir la cuenta (una cuenta institucional de Workspace manda 1.500 al día). |
 | 3b | Alta | Las campañas masivas buscaban estados que la app nunca escribe (`anulada`, `rechazada`, `confirmada`): "Todos" les escribía a invitados anulados y a quienes dijeron que no (gastando cuota), y "Confirmados" no le llegaba a nadie. | **Corregido:** se usan `estado: 'anulado'` y `confirmacion: 'confirmado' / 'rechazado'`, como la app. |
@@ -34,7 +34,7 @@ Storage, roles, páginas públicas, código QR en la entrada, servidor de correo
 | 5 | Media | Las tablets de los operadores descargan la lista completa de invitados con sus códigos (para funcionar sin internet). Una tablet perdida o robada expone esos códigos. | Aceptado. Recomendación: tablets con bloqueo de pantalla, y si se pierde una, `regenerar-codigos.js` y reenviar. |
 | 6 | Baja | Sin internet, dos tablets podrían dejar pasar el mismo código (cada una decide sola hasta reconectarse). | Aceptado; la pantalla ya avisa "sin conexión". |
 | 7 | Baja | Sin Política de Seguridad de Contenido (CSP) en la web. | Pendiente, como ya decía FORTALECIMIENTO.md. Las páginas no meten datos del público con `innerHTML`. |
-| 8 | Baja | Google recomienda reCAPTCHA **Enterprise** para integraciones nuevas de App Check (el código usa reCAPTCHA v3, que sigue funcionando). | Para decidir al activar App Check. |
+| 8 | Baja | Google recomienda reCAPTCHA **Enterprise** para integraciones nuevas de App Check (el código usa reCAPTCHA v3, que sigue funcionando). | **Resuelto:** se usó Fraud Defense, como recomienda Google. |
 
 ## Pruebas
 

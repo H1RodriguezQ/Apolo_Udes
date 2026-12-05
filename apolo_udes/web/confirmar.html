@@ -252,7 +252,7 @@
 
 <script type="module">
   import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
-  import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app-check.js';
+  import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app-check.js';
   import { getFirestore, doc, getDoc, updateDoc, serverTimestamp }
     from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
 
@@ -267,11 +267,11 @@
 
   const app = initializeApp(firebaseConfig);
   // App Check: Firestore solo responde a esta página, no a scripts que
-  // copien la configuración. Clave del sitio de reCAPTCHA v3 (no es
-  // secreta). Vacía = desactivado. Ver docs/seguridad/FORTALECIMIENTO.md.
-  const CLAVE_RECAPTCHA = '';
+  // copien la configuración. Clave del sitio de reCAPTCHA (Fraud Defense,
+  // antes Enterprise; no es secreta). Vacía = desactivado. Ver docs/seguridad/FORTALECIMIENTO.md.
+  const CLAVE_RECAPTCHA = '6LdIWEAuAAAAANWJ_GzORgUuXy7Flg9fuvy8CSXY';
   if (CLAVE_RECAPTCHA) {
-    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(CLAVE_RECAPTCHA), isTokenAutoRefreshEnabled: true });
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(CLAVE_RECAPTCHA), isTokenAutoRefreshEnabled: true });
   }
   const db = getFirestore(app);
   const params = new URLSearchParams(window.location.search);
