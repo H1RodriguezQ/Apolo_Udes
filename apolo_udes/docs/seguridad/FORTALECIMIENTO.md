@@ -50,6 +50,14 @@ el día siguiente la página muestra *"El registro de invitados está cerrado"* 
 las reglas rechazan cualquier registro, aunque alguien intente saltarse la página.
 El administrador puede seguir agregando invitados desde la app.
 
+Además, en **Ajustes → Tiempo para registrar invitados** se elige cuántos
+minutos (5, 6 o 7) tiene cada graduando para llenar el formulario desde que
+abre su enlace. Arriba del formulario corre un reloj; al llegar a cero el
+formulario se cierra sin enviar nada y el graduando puede abrir el enlace otra
+vez. Es un límite de la página (pedido de la Dirección por el pico de
+registros), no de las reglas: lo que protege del lado del servidor sigue siendo
+la fecha de cierre.
+
 ### 4. Respaldo antes de cada ceremonia (S-18)
 ```powershell
 cd C:\Apolo-Udes\admin-scripts

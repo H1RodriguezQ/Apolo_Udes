@@ -296,7 +296,7 @@ class _TarjetaPorDia extends StatelessWidget {
                 i == 6 ? 'hoy' : DateFormat('E d', 'es_CO').format(dias[i]).replaceAll('.', ''),
             ],
             colores: [AppColors.isDark ? const Color(0xFF5F97E2) : AppColors.serie1],
-            alto: 120,
+            alto: 150,
             resaltada: 6,
             textoVacio: 'Nadie registró invitados esta semana.',
             detalle: (i) => '${conteo[i]} invitado${conteo[i] == 1 ? '' : 's'} el ${nombreDia(i)}',

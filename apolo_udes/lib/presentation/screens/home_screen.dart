@@ -28,8 +28,8 @@ import 'configuracion_screen.dart';
 /// o enlace y el menú deja marcada la opción de la que vienen (ver
 /// navegacion.dart).
 ///
-/// La sesión del administrador se cierra sola tras 15 minutos sin uso
-/// (ver cierre_inactividad.dart).
+/// La sesión del administrador se cierra sola tras unos minutos sin uso
+/// (10 por defecto, se cambia en Ajustes; ver cierre_inactividad.dart).
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -76,6 +76,7 @@ class HomeScreen extends StatelessWidget {
     if (MediaQuery.sizeOf(context).width < 800) {
       return CierrePorInactividad(
         activo: esAdmin,
+        minutos: provider.minutosInactividad,
         alVencer: provider.logout,
         child: Scaffold(
         backgroundColor: AppColors.background,
@@ -128,6 +129,7 @@ class HomeScreen extends StatelessWidget {
     // Tablet y computador: menú lateral fijo de 100 px.
     return CierrePorInactividad(
       activo: esAdmin,
+      minutos: provider.minutosInactividad,
       alVencer: provider.logout,
       child: Scaffold(
         backgroundColor: AppColors.background,

@@ -46,6 +46,28 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Minutos sin uso tras los que se cierra la sesión del administrador.
+  /// Se cambia en Ajustes (configuracion/evento.minutosInactividad).
+  static const minutosInactividadOpciones = [5, 10, 15, 30];
+  int _minutosInactividad = 10;
+  int get minutosInactividad => _minutosInactividad;
+  void setMinutosInactividad(int valor) {
+    if (!minutosInactividadOpciones.contains(valor) || valor == _minutosInactividad) return;
+    _minutosInactividad = valor;
+    notifyListeners();
+  }
+
+  // Lee de configuracion/evento lo que la app necesita apenas inicia sesión.
+  void _leerAjustesEvento(Map<String, dynamic>? datos) {
+    final aforo = datos?['aforoDisponible'];
+    if (aforo is int && aforo > 0 && aforo != _aforoDisponible) {
+      _aforoDisponible = aforo;
+      notifyListeners();
+    }
+    final minutos = datos?['minutosInactividad'];
+    if (minutos is int) setMinutosInactividad(minutos);
+  }
+
 
   // Ninguna lista arranca con datos de prueba: en producción solo se muestran
   // datos reales que vienen de Firestore o de la copia local de SQLite.
@@ -256,11 +278,7 @@ class AppProvider extends ChangeNotifier {
     if (kIsWeb) {
       // En la web no se mide la conexión, pero sí hace falta el aforo.
       FirebaseFirestore.instance.collection('configuracion').doc('evento').get().then((snap) {
-        final aforo = snap.data()?['aforoDisponible'];
-        if (aforo is int && aforo > 0 && aforo != _aforoDisponible) {
-          _aforoDisponible = aforo;
-          notifyListeners();
-        }
+        _leerAjustesEvento(snap.data());
       }).catchError((Object e) {
         debugPrint('No se pudo leer el aforo: $e');
       });
@@ -275,13 +293,10 @@ class AppProvider extends ChangeNotifier {
         .snapshots(includeMetadataChanges: true)
         .listen((snap) {
       _actualizarConexion(snap.metadata.isFromCache);
-      // Aforo guardado en Ajustes. Antes no se leía al abrir la app y se
-      // quedaba en el valor por defecto (145) hasta entrar a Configuración.
-      final aforo = snap.data()?['aforoDisponible'];
-      if (aforo is int && aforo > 0 && aforo != _aforoDisponible) {
-        _aforoDisponible = aforo;
-        notifyListeners();
-      }
+      // Aforo y tiempo de inactividad guardados en Ajustes. Antes el aforo
+      // no se leía al abrir la app y se quedaba en el valor por defecto (145)
+      // hasta entrar a Configuración.
+      _leerAjustesEvento(snap.data());
     }, onError: (e) {
       debugPrint('Error midiendo la conexión: $e');
       _actualizarConexion(true);

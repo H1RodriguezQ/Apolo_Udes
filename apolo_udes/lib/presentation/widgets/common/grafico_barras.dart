@@ -40,7 +40,7 @@ class GraficoBarras extends StatelessWidget {
     final maximo = totales.fold<int>(0, (a, b) => a > b ? a : b);
 
     return SizedBox(
-      height: alto + 44, // espacio para el número de arriba y la etiqueta de abajo
+      height: alto + 50, // espacio para el número de arriba y la etiqueta de abajo
       child: Stack(
         children: [
           Row(
@@ -65,48 +65,70 @@ class GraficoBarras extends StatelessWidget {
     // La barra más alta ocupa todo el alto; las demás, en proporción.
     final altoBarra = maximo == 0 ? 0.0 : alto * total / maximo;
     final esResaltada = resaltada == i;
+    final colorPrincipal = colores.first;
 
     final columna = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          // Número encima de la barra (si es cero no se pone, para no llenar de ceros).
+          // Número encima de la barra, grande y en negrita para leerlo de un
+          // vistazo. El cero se escribe tenue: así se entiende que ese día
+          // hubo 0 y no que falta el dato. FittedBox lo achica si hay muchas
+          // barras y no cabe.
           SizedBox(
-            height: 20,
-            child: total > 0
-                ? Text('$total', style: AppTextStyles.mono(size: 13, peso: FontWeight.w600))
-                : null,
-          ),
-          // Partes apiladas: la primera serie abajo.
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 40),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var s = valores[i].length - 1; s >= 0; s--)
-                  if (valores[i][s] > 0)
-                    Container(
-                      height: total == 0 ? 0 : altoBarra * valores[i][s] / total,
-                      color: colores[s % colores.length],
+            height: 24,
+            child: maximo == 0
+                ? null
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '$total',
+                      style: AppTextStyles.mono(
+                        size: 16,
+                        peso: total > 0 ? FontWeight.w700 : FontWeight.w400,
+                        color: total == 0
+                            ? AppColors.textSecondary.withValues(alpha: 0.6)
+                            : esResaltada
+                                ? colorPrincipal
+                                : AppColors.textPrimary,
+                      ),
                     ),
-              ],
+                  ),
+          ),
+          // Partes apiladas: la primera serie abajo. Si una parte es lo
+          // bastante alta, lleva su propio número adentro.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 48),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var s = valores[i].length - 1; s >= 0; s--)
+                    if (valores[i][s] > 0)
+                      _parte(valores[i][s], total, altoBarra, colores[s % colores.length],
+                          variasPartes: valores[i].where((x) => x > 0).length > 1),
+                ],
+              ),
             ),
           ),
           // Línea de base.
-          Container(height: 1, color: AppColors.borderFuerte),
+          Container(height: 1.5, color: AppColors.borderFuerte),
           SizedBox(
-            height: 23,
+            height: 24,
             child: Padding(
               padding: const EdgeInsets.only(top: 5),
-              child: Text(
-                etiquetas[i],
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: AppTextStyles.mono(
-                  size: 12,
-                  peso: esResaltada ? FontWeight.w600 : FontWeight.w400,
-                  color: esResaltada ? AppColors.textPrimary : AppColors.textSecondary,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  etiquetas[i],
+                  maxLines: 1,
+                  style: AppTextStyles.mono(
+                    size: 13,
+                    peso: esResaltada ? FontWeight.w700 : FontWeight.w500,
+                    color: esResaltada ? AppColors.textPrimary : AppColors.textSecondary,
+                  ),
                 ),
               ),
             ),
@@ -117,6 +139,27 @@ class GraficoBarras extends StatelessWidget {
 
     if (detalle == null) return columna;
     return Tooltip(message: detalle!(i), child: columna);
+  }
+
+  // Una parte de la barra. Si la barra tiene varias partes y esta mide al
+  // menos 18 px, su número va adentro, en blanco u oscuro según el fondo
+  // (con una sola parte no, porque repetiría el número de arriba).
+  Widget _parte(int valor, int total, double altoBarra, Color color, {required bool variasPartes}) {
+    final altoParte = total == 0 ? 0.0 : altoBarra * valor / total;
+    final conNumero = variasPartes && altoParte >= 18;
+    final texto = color.computeLuminance() > 0.45 ? const Color(0xFF1A1F27) : Colors.white;
+    return Container(
+      height: altoParte,
+      width: double.infinity,
+      color: color,
+      alignment: Alignment.center,
+      child: conNumero
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('$valor', style: AppTextStyles.mono(size: 12, peso: FontWeight.w600, color: texto)),
+            )
+          : null,
+    );
   }
 }
 
@@ -131,9 +174,9 @@ class Leyenda extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 10, height: 10, color: color),
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
         const SizedBox(width: 6),
-        Text(texto, style: AppTextStyles.bodySmall),
+        Text(texto, style: AppTextStyles.bodySmall.copyWith(fontSize: 13, color: AppColors.textPrimary)),
       ],
     );
   }

@@ -115,6 +115,15 @@
     .boton.secundario:hover{background:#f3ecdc}
     .final p.cerrar-nota{font-style:italic;font-size:14px;color:var(--texto-suave);margin-top:14px}
 
+    /* Contador del tiempo para registrar: queda pegado arriba mientras el
+       graduando baja por el formulario. Se pone dorado/rojo al final. */
+    .reloj{position:sticky;top:0;z-index:5;display:none;align-items:center;justify-content:space-between;gap:12px;
+      background:var(--azul-hondo);color:#fff;border:1px solid var(--dorado);padding:10px 16px;margin-bottom:18px;
+      font-family:var(--sans);font-size:12px;letter-spacing:1px}
+    .reloj b{font-family:var(--sans);font-size:20px;font-weight:600;letter-spacing:1px;font-variant-numeric:tabular-nums}
+    .reloj.poco{background:#7a5f2f}
+    .reloj.ultimo{background:var(--error)}
+
     /* Pie con la tira de logos oficiales */
     .pie{max-width:560px;margin:8px auto 0;padding:10px 16px 34px;text-align:center}
     .pie img{width:100%;max-width:420px;height:auto;display:block;margin:0 auto}
@@ -163,6 +172,12 @@
 <div class="contenedor">
 
   <main id="vista-registro">
+
+    <!-- Tiempo para registrar (lo pone el administrador en Ajustes). -->
+    <div class="reloj" id="reloj" role="timer" aria-live="off">
+      <span>TIEMPO PARA REGISTRAR</span>
+      <b id="reloj-valor">--:--</b>
+    </div>
 
     <!-- Carga -->
     <section class="tarjeta centro" id="loading">
@@ -249,6 +264,8 @@
     <p id="error-texto">Este enlace no es válido. Verifica el correo recibido.</p>
 
     <div class="acciones">
+      <!-- Solo se muestra cuando se acabó el tiempo: vuelve a abrir el enlace. -->
+      <a class="boton" id="btn-reintentar" href="#" style="display:none">Volver a empezar</a>
       <a class="boton secundario" href="https://www.udes.edu.co" rel="noopener">Ir al sitio de la UDES</a>
     </div>
   </section>
@@ -298,6 +315,50 @@
   // reglas de Firestore; este valor solo sirve para dibujar el formulario.
   const INVITADOS_BASE = 2;
 
+  // Tiempo para llenar el formulario desde que se abre el enlace. Pedido de
+  // la Dirección: en el pico del registro no se deja la sesión abierta mucho
+  // rato. El administrador lo cambia en Ajustes (configuracion/evento,
+  // campo minutosRegistro, de 5 a 7). Si no hay valor, se usan 7.
+  const MINUTOS_REGISTRO_DEFECTO = 7;
+  const MINUTOS_MIN = 5;
+  const MINUTOS_MAX = 7;
+
+  // El reloj se calcula contra la hora de fin (no restando de a un segundo)
+  // para que no se atrase si el celular duerme la pestaña.
+  function iniciarReloj(minutos) {
+    const fin = Date.now() + minutos * 60 * 1000;
+    const reloj = document.getElementById('reloj');
+    const valor = document.getElementById('reloj-valor');
+    reloj.style.display = 'flex';
+
+    function pintar() {
+      const resta = Math.max(0, fin - Date.now());
+      const s = Math.ceil(resta / 1000);
+      valor.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      reloj.classList.toggle('poco', s <= 120 && s > 30);
+      reloj.classList.toggle('ultimo', s <= 30);
+      if (s === 60) reloj.setAttribute('aria-live', 'assertive'); // avisa al lector de pantalla
+      if (resta > 0) return;
+
+      clearInterval(window.relojId);
+      document.removeEventListener('visibilitychange', pintar);
+      // Si ya está enviando, se deja terminar: el registro ya salió.
+      if (window.enviando) return;
+      mostrarError(
+        'Se acabó el tiempo',
+        `El formulario estuvo abierto ${minutos} minutos y se cerró para no dejar sesiones ` +
+        'abiertas durante el registro. Sus datos no se enviaron. Puede abrir el enlace otra vez y empezar de nuevo.'
+      );
+      const otra = document.getElementById('btn-reintentar');
+      otra.href = window.location.pathname + window.location.search;
+      otra.style.display = 'block';
+    }
+
+    pintar();
+    window.relojId = setInterval(pintar, 1000);
+    document.addEventListener('visibilitychange', pintar);
+  }
+
   // El error se ve igual venga de donde venga (sin id, graduando inexistente,
   // sin cupos o fallo al registrar): se esconde toda la vista del registro.
   function mostrarError(titulo, texto) {
@@ -345,12 +406,15 @@
       // en "—" y el registro sigue funcionando igual.
       let ceremonia = '—';
       let cierre = null; // fecha de cierre del registro que pone el admin
+      let minutos = MINUTOS_REGISTRO_DEFECTO;
       try {
         const evento = await getDoc(doc(db, 'configuracion', 'evento'));
         const n = evento.exists() ? evento.data().numeroCeremonia : null;
         if (Number.isInteger(n)) ceremonia = 'N.º ' + n;
         const c = evento.exists() ? evento.data().cierreRegistro : null;
         if (c && typeof c.toDate === 'function') cierre = c.toDate();
+        const m = evento.exists() ? evento.data().minutosRegistro : null;
+        if (Number.isInteger(m) && m >= MINUTOS_MIN && m <= MINUTOS_MAX) minutos = m;
       } catch (e) { /* lectura secundaria: no bloquea el registro */ }
 
       // Registro cerrado: las reglas ya lo rechazan en el servidor; aquí solo
@@ -422,6 +486,9 @@
 
       document.getElementById('info-graduando').style.display = 'block';
       document.getElementById('formulario').style.display = 'block';
+
+      // Desde aquí corre el tiempo para llenar el formulario.
+      iniciarReloj(minutos);
 
     }).catch((e) => {
       console.error(e);
@@ -641,6 +708,7 @@
 
     btn.disabled = true;
     btn.textContent = 'Registrando…';
+    window.enviando = true;
 
     // 2. Registrar cada invitado en el siguiente cupo libre. Cada registro es
     // un lote atómico (invitado + cupo + índice único + contador).
@@ -659,13 +727,15 @@
     } catch (e) {
       console.error(e);
       alert('Error al registrar. Intenta de nuevo.');
+      window.enviando = false;
       // Se reactiva el botón solo si la autorización sigue marcada.
       btn.disabled = !document.getElementById('autoriza').checked;
       btn.textContent = 'Registrar invitados';
       return;
     }
 
-    // 3. Resultado.
+    // 3. Resultado. El reloj ya no hace falta.
+    clearInterval(window.relojId);
     document.getElementById('vista-registro').style.display = 'none';
 
     if (r.ok === 0) {
