@@ -37,6 +37,18 @@ un identificador de demostración y por eso nunca toca la nube.
 | G | `solicitudes_correo`: solo admin, sin saltos de línea en el asunto, solo petición nueva (nunca marcar como enviada) |
 | H | Registro público: lote completo (cupo + índice único + invitado + contador), validadores de nombre/correo/documento, y confirmación de asistencia **una sola vez** |
 
+### Ventana de registro (`ventana-registro.test.mjs`)
+
+13 casos de la ventana de 5 a 7 minutos (abierta, vencida, cerrada a mano, en
+el futuro, límites de `duracionVentana`). Usa `@firebase/rules-unit-testing`:
+
+```powershell
+cd rules-tests
+npm install --no-save firebase firebase-tools @firebase/rules-unit-testing
+$env:REGLAS = "..\firestore.rules"
+npx firebase emulators:exec --only firestore --project demo-apolo "node ventana-registro.test.mjs"
+```
+
 ## Notas técnicas (por qué está escrito así)
 
 - **Autenticación:** el emulador acepta JWT con `alg: "none"` y toma `sub` como

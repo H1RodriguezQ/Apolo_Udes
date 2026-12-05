@@ -173,9 +173,10 @@
 
   <main id="vista-registro">
 
-    <!-- Tiempo para registrar (lo pone el administrador en Ajustes). -->
+    <!-- Tiempo que le queda al registro (la ventana la abre el administrador
+         para todos a la vez; al llegar a cero se cierra para siempre). -->
     <div class="reloj" id="reloj" role="timer" aria-live="off">
-      <span>TIEMPO PARA REGISTRAR</span>
+      <span>EL REGISTRO SE CIERRA EN</span>
       <b id="reloj-valor">--:--</b>
     </div>
 
@@ -264,8 +265,6 @@
     <p id="error-texto">Este enlace no es válido. Verifica el correo recibido.</p>
 
     <div class="acciones">
-      <!-- Solo se muestra cuando se acabó el tiempo: vuelve a abrir el enlace. -->
-      <a class="boton" id="btn-reintentar" href="#" style="display:none">Volver a empezar</a>
       <a class="boton secundario" href="https://www.udes.edu.co" rel="noopener">Ir al sitio de la UDES</a>
     </div>
   </section>
@@ -315,24 +314,46 @@
   // reglas de Firestore; este valor solo sirve para dibujar el formulario.
   const INVITADOS_BASE = 2;
 
-  // Tiempo para llenar el formulario desde que se abre el enlace. Pedido de
-  // la Dirección: en el pico del registro no se deja la sesión abierta mucho
-  // rato. El administrador lo cambia en Ajustes (configuracion/evento,
-  // campo minutosRegistro, de 5 a 7). Si no hay valor, se usan 7.
-  const MINUTOS_REGISTRO_DEFECTO = 7;
-  const MINUTOS_MIN = 5;
-  const MINUTOS_MAX = 7;
+  // Ventana de registro (pedido de la Dirección por el pico): el
+  // administrador pulsa "Abrir registro" en la app y durante 5 a 7 minutos
+  // TODOS los graduandos pueden registrar; después queda cerrado, recarguen
+  // o no. Lo hacen cumplir las reglas (dentroDeVentana); aquí solo se avisa
+  // y se muestra la cuenta regresiva hasta `fin`.
+  function mensajeCerrado() {
+    mostrarError(
+      'El registro de invitados está cerrado',
+      'El tiempo para registrar invitados ya terminó. Si necesitas ayuda, comunícate con la Dirección de Graduados.'
+    );
+  }
+
+  // Muchos celulares tienen la hora corrida. Firebase Hosting responde con
+  // la hora del servidor en la cabecera Date; con ella se corrige el reloj
+  // (precisión de un segundo, suficiente). Si falla, se usa la del celular.
+  async function medirDesfase() {
+    try {
+      const antes = Date.now();
+      const res = await fetch(window.location.pathname, { method: 'HEAD', cache: 'no-store' });
+      const fecha = Date.parse(res.headers.get('date') || '');
+      if (!isNaN(fecha)) window.desfase = fecha - (antes + Date.now()) / 2;
+    } catch (e) { /* sin desfase */ }
+  }
+
+  // ¿Ya terminó la ventana? (si el registro no usa ventana, nunca)
+  function ventanaCerrada() {
+    const v = window.ventana;
+    return !!v && (Date.now() + (window.desfase || 0)) >= v.fin;
+  }
 
   // El reloj se calcula contra la hora de fin (no restando de a un segundo)
-  // para que no se atrase si el celular duerme la pestaña.
-  function iniciarReloj(minutos) {
-    const fin = Date.now() + minutos * 60 * 1000;
+  // para que no se atrase si el celular duerme la pestaña. `desfase` corrige
+  // la hora del celular con la del servidor.
+  function iniciarReloj(fin) {
     const reloj = document.getElementById('reloj');
     const valor = document.getElementById('reloj-valor');
     reloj.style.display = 'flex';
 
     function pintar() {
-      const resta = Math.max(0, fin - Date.now());
+      const resta = Math.max(0, fin - (Date.now() + (window.desfase || 0)));
       const s = Math.ceil(resta / 1000);
       valor.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
       reloj.classList.toggle('poco', s <= 120 && s > 30);
@@ -342,16 +363,10 @@
 
       clearInterval(window.relojId);
       document.removeEventListener('visibilitychange', pintar);
-      // Si ya está enviando, se deja terminar: el registro ya salió.
+      window.ventanaVencida = true;
+      // Si ya está enviando, se deja terminar: las reglas deciden qué entra.
       if (window.enviando) return;
-      mostrarError(
-        'Se acabó el tiempo',
-        `El formulario estuvo abierto ${minutos} minutos y se cerró para no dejar sesiones ` +
-        'abiertas durante el registro. Sus datos no se enviaron. Puede abrir el enlace otra vez y empezar de nuevo.'
-      );
-      const otra = document.getElementById('btn-reintentar');
-      otra.href = window.location.pathname + window.location.search;
-      otra.style.display = 'block';
+      mensajeCerrado();
     }
 
     pintar();
@@ -368,6 +383,9 @@
     document.getElementById('error-card').style.display = 'block';
   }
   window.mostrarError = mostrarError;
+  // Las usa el script de registro (más abajo), que no es un módulo.
+  window.ventanaCerrada = ventanaCerrada;
+  window.mensajeCerrado = mensajeCerrado;
 
   if (!graduandoId) {
     mostrarError('Enlace inválido', 'Este enlace no es válido. Verifica el correo recibido.');
@@ -406,19 +424,35 @@
       // en "—" y el registro sigue funcionando igual.
       let ceremonia = '—';
       let cierre = null; // fecha de cierre del registro que pone el admin
-      let minutos = MINUTOS_REGISTRO_DEFECTO;
+      let ventana = null; // { inicio, fin } en milisegundos, si el admin usa ventana
       try {
         const evento = await getDoc(doc(db, 'configuracion', 'evento'));
         const n = evento.exists() ? evento.data().numeroCeremonia : null;
         if (Number.isInteger(n)) ceremonia = 'N.º ' + n;
         const c = evento.exists() ? evento.data().cierreRegistro : null;
         if (c && typeof c.toDate === 'function') cierre = c.toDate();
-        const m = evento.exists() ? evento.data().minutosRegistro : null;
-        if (Number.isInteger(m) && m >= MINUTOS_MIN && m <= MINUTOS_MAX) minutos = m;
+        const a = evento.exists() ? evento.data().aperturaRegistro : null;
+        if (a && typeof a.toDate === 'function') {
+          const d = evento.data().duracionVentana;
+          const inicio = a.toMillis();
+          ventana = { inicio: inicio, fin: inicio + (Number.isInteger(d) ? d : 0) * 60000 };
+        }
       } catch (e) { /* lectura secundaria: no bloquea el registro */ }
 
       // Registro cerrado: las reglas ya lo rechazan en el servidor; aquí solo
       // se avisa antes de que el graduando llene el formulario.
+      // Ventana vencida, cerrada a mano o todavía sin abrir. Antes se mide
+      // cuánto está corrido el reloj del celular respecto al del servidor.
+      window.ventana = ventana;
+      if (ventana) await medirDesfase();
+      if (ventana) {
+        const ahora = Date.now() + (window.desfase || 0);
+        if (ahora < ventana.inicio || ahora >= ventana.fin) {
+          mensajeCerrado();
+          return;
+        }
+      }
+
       if (cierre && new Date() > cierre) {
         mostrarError(
           'El registro de invitados está cerrado',
@@ -487,8 +521,8 @@
       document.getElementById('info-graduando').style.display = 'block';
       document.getElementById('formulario').style.display = 'block';
 
-      // Desde aquí corre el tiempo para llenar el formulario.
-      iniciarReloj(minutos);
+      // Si el registro está en una ventana, se muestra cuánto le queda.
+      if (ventana) iniciarReloj(ventana.fin);
 
     }).catch((e) => {
       console.error(e);
@@ -738,6 +772,13 @@
     clearInterval(window.relojId);
     document.getElementById('vista-registro').style.display = 'none';
 
+    // Si el tiempo se acabó mientras enviaba, las reglas rechazan el lote y
+    // parecería un documento repetido: se dice la causa real.
+    if (r.ok === 0 && (window.ventanaVencida || window.ventanaCerrada())) {
+      window.mensajeCerrado();
+      return;
+    }
+
     if (r.ok === 0) {
       if (r.duplicado > 0) {
         window.mostrarError(
@@ -774,7 +815,9 @@
     });
 
     const detalles = [];
-    if (r.duplicado > 0) detalles.push(`${r.duplicado} ya registrado(s)`);
+    if ((window.ventanaVencida || window.ventanaCerrada()) && (r.duplicado > 0 || r.error > 0)) {
+      detalles.push('el tiempo del registro terminó antes de enviar a todos');
+    } else if (r.duplicado > 0) detalles.push(`${r.duplicado} ya registrado(s)`);
     if (r.error > 0) detalles.push(`${r.error} no se pudo(ron) registrar`);
 
     if (detalles.length) {

@@ -50,13 +50,15 @@ el día siguiente la página muestra *"El registro de invitados está cerrado"* 
 las reglas rechazan cualquier registro, aunque alguien intente saltarse la página.
 El administrador puede seguir agregando invitados desde la app.
 
-Además, en **Ajustes → Tiempo para registrar invitados** se elige cuántos
-minutos (5, 6 o 7) tiene cada graduando para llenar el formulario desde que
-abre su enlace. Arriba del formulario corre un reloj; al llegar a cero el
-formulario se cierra sin enviar nada y el graduando puede abrir el enlace otra
-vez. Es un límite de la página (pedido de la Dirección por el pico de
-registros), no de las reglas: lo que protege del lado del servidor sigue siendo
-la fecha de cierre.
+**Ventana de registro (pedido de la Dirección por el pico).** En **Inicio →
+Registro de invitados** el administrador pulsa *Abrir registro*: durante 5, 6 o
+7 minutos (se elige en **Ajustes → Duración del registro de invitados**) todos
+los graduandos pueden registrar, con un reloj en la página. Al llegar a cero
+queda cerrado para todos, aunque recarguen; también se puede cerrar antes con
+*Cerrar ya*. Lo hacen cumplir las reglas (`dentroDeVentana`) con la hora del
+servidor (`aperturaRegistro` + `duracionVentana`), no la página. Mientras nunca
+se haya abierto una ventana, el registro funciona como antes (solo la fecha de
+cierre). Pruebas: `rules-tests/ventana-registro.test.mjs` (13 casos).
 
 ### 4. Respaldo antes de cada ceremonia (S-18)
 ```powershell

@@ -9,6 +9,7 @@ import '../../widgets/common/tarjeta.dart';
 import '../../widgets/common/apolo_ui.dart';
 import '../../widgets/common/grafico_barras.dart';
 import '../../navegacion.dart';
+import 'ventana_registro.dart';
 
 /// Pantalla de Inicio (rediseño). Responde lo que el administrador necesita
 /// saber antes del grado: cuándo y dónde es la ceremonia, cómo van las
@@ -38,6 +39,9 @@ class DashboardScreen extends StatelessWidget {
       _TarjetaAtencion(provider: provider),
     ];
     final derecha = [
+      // Abrir/cerrar la ventana de registro: lo primero que se busca el día
+      // en que se abre el registro.
+      if (provider.isAdmin) ...[const TarjetaVentanaRegistro(), const SizedBox(height: 20)],
       _TarjetaPorDia(invitaciones: provider.invitaciones),
       const SizedBox(height: 20),
       provider.isAdmin ? const _TarjetaBitacora() : _TarjetaUltimasLecturas(registros: provider.registrosAcceso),

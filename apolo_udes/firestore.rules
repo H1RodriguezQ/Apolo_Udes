@@ -11,13 +11,27 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------- helpers
 
-    // Registro publico abierto: si el administrador fijo `cierreRegistro`
-    // en configuracion/evento, solo se puede registrar antes de esa hora.
+    // Registro publico abierto. Dos controles en configuracion/evento:
+    // 1. `cierreRegistro`: ultimo dia en que se puede registrar.
+    // 2. Ventana de registro (pedido de la Direccion por el pico): el admin
+    //    pulsa "Abrir registro" y se guardan `aperturaRegistro` (hora del
+    //    servidor) y `duracionVentana` (5 a 7 minutos; 0 = cerrado a mano).
+    //    Desde que existe `aperturaRegistro`, solo se registra dentro de esa
+    //    ventana: al vencer queda cerrado para todos, recarguen o no.
     function registroAbierto() {
-      let evento = /databases/$(database)/documents/configuracion/evento;
-      return !exists(evento)
-        || !('cierreRegistro' in get(evento).data)
-        || request.time < get(evento).data.cierreRegistro;
+      let ruta = /databases/$(database)/documents/configuracion/evento;
+      let evento = exists(ruta) ? get(ruta).data : {};
+      return (!('cierreRegistro' in evento) || request.time < evento.cierreRegistro)
+        && dentroDeVentana(evento);
+    }
+
+    function dentroDeVentana(evento) {
+      return !('aperturaRegistro' in evento)
+        || (evento.aperturaRegistro is timestamp
+            && evento.get('duracionVentana', 0) is int
+            && request.time >= evento.aperturaRegistro
+            && request.time < evento.aperturaRegistro
+                 + duration.value(evento.get('duracionVentana', 0), 'm'));
     }
 
     function autenticado() {
@@ -187,7 +201,12 @@ service cloud.firestore {
     match /configuracion/{documento} {
       allow get: if true;
       allow list: if esStaff();
-      allow write: if esAdmin();
+      allow delete: if esAdmin();
+      // La ventana de registro dura como mucho 7 minutos (0 = cerrada a mano).
+      allow create, update: if esAdmin()
+        && request.resource.data.get('duracionVentana', 0) is int
+        && request.resource.data.get('duracionVentana', 0) >= 0
+        && request.resource.data.get('duracionVentana', 0) <= 7;
     }
 
     // -------------------------------------------------------------------- cupos
