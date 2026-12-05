@@ -173,10 +173,10 @@
 
   <main id="vista-registro">
 
-    <!-- Tiempo que le queda al registro (la ventana la abre el administrador
-         para todos a la vez; al llegar a cero se cierra para siempre). -->
+    <!-- Tiempo que le queda a este graduando para registrar (5 a 7 minutos
+         desde la primera vez que abrió el enlace; no se reinicia). -->
     <div class="reloj" id="reloj" role="timer" aria-live="off">
-      <span>EL REGISTRO SE CIERRA EN</span>
+      <span>TIEMPO PARA REGISTRAR</span>
       <b id="reloj-valor">--:--</b>
     </div>
 
@@ -314,16 +314,43 @@
   // reglas de Firestore; este valor solo sirve para dibujar el formulario.
   const INVITADOS_BASE = 2;
 
-  // Ventana de registro (pedido de la Dirección por el pico): el
-  // administrador pulsa "Abrir registro" en la app y durante 5 a 7 minutos
-  // TODOS los graduandos pueden registrar; después queda cerrado, recarguen
-  // o no. Lo hacen cumplir las reglas (dentroDeVentana); aquí solo se avisa
-  // y se muestra la cuenta regresiva hasta `fin`.
+  // Tiempo para registrar (pedido de la Dirección por el pico): cada
+  // graduando tiene `minutosRegistro` minutos (5 a 7, lo pone el admin en
+  // Ajustes; 7 si no hay valor) desde la PRIMERA vez que abre su enlace.
+  // Esa hora la guarda el servidor una sola vez (inicioRegistro en
+  // graduandos_publico), así que recargar no da más tiempo. Lo hacen cumplir
+  // las reglas (tiempoDelGraduando); aquí se muestra la cuenta regresiva.
+  const MINUTOS_DEFECTO = 7;
   function mensajeCerrado() {
     mostrarError(
-      'El registro de invitados está cerrado',
-      'El tiempo para registrar invitados ya terminó. Si necesitas ayuda, comunícate con la Dirección de Graduados.'
+      'Se acabó el tiempo para registrar',
+      `Tenías ${window.minutosRegistro || MINUTOS_DEFECTO} minutos desde la primera vez que abriste este enlace ` +
+      'y ese tiempo ya terminó. Si necesitas ayuda, comunícate con la Dirección de Graduados.'
     );
+  }
+
+  // Marca (una sola vez) la primera apertura del enlace con la hora del
+  // servidor y devuelve esa hora en milisegundos, o null si no se pudo.
+  async function obtenerInicio(grad) {
+    const { db, doc, getDoc, writeBatch, serverTimestamp, graduandoId } = window.apolo;
+    if (grad.inicioRegistro && typeof grad.inicioRegistro.toMillis === 'function') {
+      return grad.inicioRegistro.toMillis();
+    }
+    const ref = doc(db, 'graduandos_publico', graduandoId);
+    try {
+      const lote = writeBatch(db);
+      lote.update(ref, { inicioRegistro: serverTimestamp() });
+      await lote.commit();
+    } catch (e) {
+      // Puede fallar porque otra pestaña ya lo marcó: se vuelve a leer.
+    }
+    try {
+      const otra = await getDoc(ref);
+      const ini = otra.exists() ? otra.data().inicioRegistro : null;
+      return ini && typeof ini.toMillis === 'function' ? ini.toMillis() : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   // Muchos celulares tienen la hora corrida. Firebase Hosting responde con
@@ -334,11 +361,12 @@
       const antes = Date.now();
       const res = await fetch(window.location.pathname, { method: 'HEAD', cache: 'no-store' });
       const fecha = Date.parse(res.headers.get('date') || '');
-      if (!isNaN(fecha)) window.desfase = fecha - (antes + Date.now()) / 2;
+      // La cabecera viene truncada al segundo: se suma medio segundo.
+      if (!isNaN(fecha)) window.desfase = fecha + 500 - (antes + Date.now()) / 2;
     } catch (e) { /* sin desfase */ }
   }
 
-  // ¿Ya terminó la ventana? (si el registro no usa ventana, nunca)
+  // ¿Ya se le acabó el tiempo?
   function ventanaCerrada() {
     const v = window.ventana;
     return !!v && (Date.now() + (window.desfase || 0)) >= v.fin;
@@ -353,7 +381,8 @@
     reloj.style.display = 'flex';
 
     function pintar() {
-      const resta = Math.max(0, fin - (Date.now() + (window.desfase || 0)));
+      const tope = (window.minutosRegistro || MINUTOS_DEFECTO) * 60000;
+      const resta = Math.min(tope, Math.max(0, fin - (Date.now() + (window.desfase || 0))));
       const s = Math.ceil(resta / 1000);
       valor.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
       reloj.classList.toggle('poco', s <= 120 && s > 30);
@@ -424,35 +453,19 @@
       // en "—" y el registro sigue funcionando igual.
       let ceremonia = '—';
       let cierre = null; // fecha de cierre del registro que pone el admin
-      let ventana = null; // { inicio, fin } en milisegundos, si el admin usa ventana
+      let minutos = MINUTOS_DEFECTO;
       try {
         const evento = await getDoc(doc(db, 'configuracion', 'evento'));
         const n = evento.exists() ? evento.data().numeroCeremonia : null;
         if (Number.isInteger(n)) ceremonia = 'N.º ' + n;
         const c = evento.exists() ? evento.data().cierreRegistro : null;
         if (c && typeof c.toDate === 'function') cierre = c.toDate();
-        const a = evento.exists() ? evento.data().aperturaRegistro : null;
-        if (a && typeof a.toDate === 'function') {
-          const d = evento.data().duracionVentana;
-          const inicio = a.toMillis();
-          ventana = { inicio: inicio, fin: inicio + (Number.isInteger(d) ? d : 0) * 60000 };
-        }
+        const m = evento.exists() ? evento.data().minutosRegistro : null;
+        if (Number.isInteger(m) && m >= 5 && m <= 7) minutos = m;
       } catch (e) { /* lectura secundaria: no bloquea el registro */ }
 
       // Registro cerrado: las reglas ya lo rechazan en el servidor; aquí solo
       // se avisa antes de que el graduando llene el formulario.
-      // Ventana vencida, cerrada a mano o todavía sin abrir. Antes se mide
-      // cuánto está corrido el reloj del celular respecto al del servidor.
-      window.ventana = ventana;
-      if (ventana) await medirDesfase();
-      if (ventana) {
-        const ahora = Date.now() + (window.desfase || 0);
-        if (ahora < ventana.inicio || ahora >= ventana.fin) {
-          mensajeCerrado();
-          return;
-        }
-      }
-
       if (cierre && new Date() > cierre) {
         mostrarError(
           'El registro de invitados está cerrado',
@@ -518,11 +531,24 @@
         container.appendChild(card);
       }
 
+      // Desde aquí corre su tiempo (o sigue corriendo, si ya había abierto
+      // el enlace antes). Se mide el desfase del reloj del celular contra el
+      // del servidor para que la cuenta regresiva coincida con las reglas.
+      window.minutosRegistro = minutos;
+      const [inicio] = await Promise.all([obtenerInicio(grad), medirDesfase()]);
+      if (inicio === null) {
+        mostrarError('No se pudo abrir el registro', 'Revisa tu conexión a internet y vuelve a abrir el enlace.');
+        return;
+      }
+      window.ventana = { fin: inicio + minutos * 60000 };
+      if (ventanaCerrada()) {
+        mensajeCerrado();
+        return;
+      }
+      iniciarReloj(window.ventana.fin);
+
       document.getElementById('info-graduando').style.display = 'block';
       document.getElementById('formulario').style.display = 'block';
-
-      // Si el registro está en una ventana, se muestra cuánto le queda.
-      if (ventana) iniciarReloj(ventana.fin);
 
     }).catch((e) => {
       console.error(e);

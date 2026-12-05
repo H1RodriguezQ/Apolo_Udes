@@ -50,15 +50,16 @@ el día siguiente la página muestra *"El registro de invitados está cerrado"* 
 las reglas rechazan cualquier registro, aunque alguien intente saltarse la página.
 El administrador puede seguir agregando invitados desde la app.
 
-**Ventana de registro (pedido de la Dirección por el pico).** En **Inicio →
-Registro de invitados** el administrador pulsa *Abrir registro*: durante 5, 6 o
-7 minutos (se elige en **Ajustes → Duración del registro de invitados**) todos
-los graduandos pueden registrar, con un reloj en la página. Al llegar a cero
-queda cerrado para todos, aunque recarguen; también se puede cerrar antes con
-*Cerrar ya*. Lo hacen cumplir las reglas (`dentroDeVentana`) con la hora del
-servidor (`aperturaRegistro` + `duracionVentana`), no la página. Mientras nunca
-se haya abierto una ventana, el registro funciona como antes (solo la fecha de
-cierre). Pruebas: `rules-tests/ventana-registro.test.mjs` (13 casos).
+**Tiempo por graduando (pedido de la Dirección por el pico).** Cada graduando
+tiene 5, 6 o 7 minutos (**Ajustes → Tiempo para registrar invitados**, 7 por
+defecto) desde la **primera** vez que abre su enlace. Esa hora la guarda el
+servidor una sola vez en `graduandos_publico/{id}.inicioRegistro`; la página
+muestra un reloj y, al llegar a cero, *"Se acabó el tiempo para registrar"*.
+Recargar o abrir el enlace en otro celular no da más tiempo: las reglas
+(`tiempoDelGraduando`) rechazan el registro con la hora del servidor. Si hace
+falta darle más tiempo a alguien, el administrador borra ese campo en la
+consola de Firebase (o le registra los invitados desde la app). Pruebas:
+`rules-tests/tiempo-registro.test.mjs` (15 casos).
 
 ### 4. Respaldo antes de cada ceremonia (S-18)
 ```powershell

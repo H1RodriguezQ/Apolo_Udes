@@ -22,9 +22,10 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
   // Último día en que los graduandos pueden registrar invitados. Vacío =
   // registro abierto. Lo hace cumplir firestore.rules (registroAbierto).
   DateTime? _cierreRegistro;
-  // Cuántos minutos queda abierto el registro de invitados cuando el
-  // administrador pulsa "Abrir registro" en Inicio. Pedido de la Dirección
-  // por el pico de registros: entre 5 y 7.
+  // Minutos que tiene cada graduando para registrar a sus invitados, desde
+  // la PRIMERA vez que abre su enlace (pedido de la Dirección por el pico de
+  // registros: entre 5 y 7). Vencido el tiempo, no puede registrar más,
+  // aunque recargue: lo hace cumplir firestore.rules (tiempoDelGraduando).
   static const _opcionesMinutosRegistro = [5, 6, 7];
   int _minutosRegistro = 7;
   // Minutos sin uso tras los que se cierra la sesión del administrador.
@@ -310,8 +311,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
         'actualizadoPor':
             context.read<AppProvider>().usuarioActual?.correo ?? 'admin',
         'actualizadoEn': FieldValue.serverTimestamp(),
-        // merge: no se tocan los campos de la ventana de registro
-        // (aperturaRegistro, duracionVentana), que se manejan desde Inicio.
+        // merge: no se borran campos que esta pantalla no maneja.
       }, SetOptions(merge: true));
 
       if (!mounted) return;
@@ -449,8 +449,8 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
             children: [
               Expanded(
                 child: CampoConEtiqueta(
-                  etiqueta: 'Duración del registro de invitados',
-                  nota: '(al pulsar "Abrir registro" en Inicio)',
+                  etiqueta: 'Tiempo para registrar invitados',
+                  nota: '(desde que el graduando abre su enlace)',
                   campo: DropdownButtonFormField<int>(
                     initialValue: _minutosRegistro,
                     items: [
