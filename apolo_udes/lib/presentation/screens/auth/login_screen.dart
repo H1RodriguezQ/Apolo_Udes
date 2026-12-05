@@ -160,8 +160,9 @@ class _LoginScreenState extends State<LoginScreen>
       padding: const EdgeInsets.fromLTRB(40, 40, 40, 40),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.isDark ? AppColors.border : const Color(0xFFE9EDF3)),
+        boxShadow: AppColors.sombra,
       ),
       child: Form(
         key: _formKey,
@@ -249,48 +250,62 @@ class _LoginScreenState extends State<LoginScreen>
   TextStyle get _etiqueta => TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary);
 }
 
-/// Mitad izquierda del login: logo, línea dorada y para qué sirve Apolo.
+/// Mitad izquierda del login: el azul de la marca con el logo en blanco,
+/// línea dorada y para qué sirve Apolo.
 class _PanelInstitucional extends StatelessWidget {
   const _PanelInstitucional();
 
   @override
   Widget build(BuildContext context) {
+    final tenue = Colors.white.withValues(alpha: 0.75);
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.isDark ? AppColors.header : const Color(0xFFFAFAF8),
-        border: Border(right: BorderSide(color: AppColors.border)),
-      ),
-      padding: const EdgeInsets.fromLTRB(58, 56, 58, 40),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      decoration: const BoxDecoration(gradient: AppColors.degradadoMarca),
+      child: Stack(
         children: [
-          // En modo oscuro el logo va sobre un recuadro blanco para que se lea.
-          const _LogoUdes(alto: 120),
-          const Spacer(),
-          Container(width: 58, height: 4, color: AppColors.accent),
-          const SizedBox(height: 28),
-          Text('Apolo UDES',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.primary)),
-          const SizedBox(height: 12),
-          Text('Registro de graduandos y control de acceso a las ceremonias de grado.',
-              style: TextStyle(fontSize: 30, height: 1.3, fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
-          const SizedBox(height: 18),
-          Text('Uso exclusivo del personal de la universidad en las tablets de registro y de las entradas.',
-              style: AppTextStyles.label.copyWith(fontSize: 15, height: 1.6)),
-          const Spacer(),
-          // Sellos de acreditación oficiales (versión blanca en modo oscuro).
-          Image.asset(
-            AppColors.isDark ? 'assets/images/acreditaciones_blanco.png' : 'assets/images/acreditaciones_color.png',
-            height: 64,
-            fit: BoxFit.contain,
-            alignment: Alignment.centerLeft,
-            semanticLabel: 'Acreditada en alta calidad y acreditación internacional EQUAA',
+          // Escudo grande como marca de agua.
+          Positioned(
+            right: -120,
+            bottom: 40,
+            child: Opacity(
+              opacity: 0.06,
+              child: Image.asset('assets/images/udes_escudo.png', width: 520, color: Colors.white, colorBlendMode: BlendMode.srcIn),
+            ),
           ),
-          const SizedBox(height: 18),
-          Divider(color: AppColors.border),
-          const SizedBox(height: 16),
-          Text('Universidad de Santander · Campus Lagos del Cacique, Bucaramanga',
-              style: AppTextStyles.bodySmall.copyWith(fontSize: 13)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(58, 56, 58, 40),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Image.asset('assets/images/udes_logo_blanco.png', height: 110, fit: BoxFit.contain, semanticLabel: 'Universidad de Santander'),
+                const Spacer(),
+                Container(width: 64, height: 4, decoration: BoxDecoration(color: AppColors.dorado, borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 28),
+                const Text('APOLO UDES',
+                    style: TextStyle(fontSize: 14, letterSpacing: 2, fontWeight: FontWeight.w600, color: AppColors.doradoClaro)),
+                const SizedBox(height: 14),
+                const Text('Registro de graduandos y control de acceso a las ceremonias de grado.',
+                    style: TextStyle(fontSize: 32, height: 1.25, fontWeight: FontWeight.w600, color: Colors.white, letterSpacing: -0.4)),
+                const SizedBox(height: 18),
+                Text('Uso exclusivo del personal de la universidad en las tablets de registro y de las entradas.',
+                    style: TextStyle(fontSize: 15, height: 1.6, color: tenue)),
+                const Spacer(),
+                // Sellos de acreditación oficiales (versión blanca sobre el azul).
+                Image.asset(
+                  'assets/images/acreditaciones_blanco.png',
+                  height: 60,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.centerLeft,
+                  semanticLabel: 'Acreditada en alta calidad y acreditación internacional EQUAA',
+                ),
+                const SizedBox(height: 18),
+                Container(height: 1, color: Colors.white.withValues(alpha: 0.18)),
+                const SizedBox(height: 16),
+                Text('Universidad de Santander · Campus Lagos del Cacique, Bucaramanga',
+                    style: TextStyle(fontSize: 13, color: tenue)),
+              ],
+            ),
+          ),
         ],
       ),
     );

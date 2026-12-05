@@ -26,7 +26,10 @@ class AppRail extends StatelessWidget {
 
     return Container(
       width: 100,
-      color: AppColors.rail,
+      decoration: BoxDecoration(
+        gradient: AppColors.isDark ? null : AppColors.degradadoRail,
+        color: AppColors.isDark ? AppColors.rail : null,
+      ),
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
       child: Column(
         children: [
@@ -79,40 +82,57 @@ class _BotonMenu extends StatelessWidget {
         button: true,
         selected: activo,
         label: opcion.titulo,
+        // Opción activa: cápsula translúcida con una rayita dorada a la izquierda.
         child: Material(
-          color: activo ? AppColors.boton : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          color: activo ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(12),
             onTap: onTap,
             child: SizedBox(
-              height: 64,
+              height: 66,
               width: double.infinity,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(opcion.icono, size: 22, color: color),
-                  const SizedBox(height: 4),
-                  // FittedBox achica la palabra si no cabe (en la tablet,
-                  // con letra más grande, "Graduandos" se cortaba).
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        opcion.etiqueta,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: color,
-                          fontWeight: activo ? FontWeight.w600 : FontWeight.w400,
-                        ),
+              child: Stack(children: [
+                if (activo)
+                  Positioned(
+                    left: 0,
+                    top: 16,
+                    bottom: 16,
+                    child: Container(
+                      width: 4,
+                      decoration: const BoxDecoration(
+                        color: AppColors.dorado,
+                        borderRadius: BorderRadius.horizontal(right: Radius.circular(4)),
                       ),
                     ),
                   ),
-                ],
-              ),
+                Positioned.fill(
+                    child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(opcion.icono, size: 23, color: activo ? AppColors.doradoClaro : color),
+                    const SizedBox(height: 4),
+                    // FittedBox achica la palabra si no cabe (en la tablet,
+                    // con letra más grande, "Graduandos" se cortaba).
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          opcion.etiqueta,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: color,
+                            fontWeight: activo ? FontWeight.w600 : FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )),
+              ]),
             ),
           ),
         ),
@@ -161,8 +181,7 @@ class _BotonCuenta extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(provider.isAdmin ? 'Administrador' : 'Operador',
-                  style: AppTextStyles.h4),
+              Text(provider.isAdmin ? 'Administrador' : 'Operador', style: AppTextStyles.h4),
               Text(correo, style: AppTextStyles.bodySmall),
             ],
           ),
@@ -199,7 +218,8 @@ class _BotonCuenta extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.railBorde),
+          color: Colors.white.withValues(alpha: 0.10),
+          border: Border.all(color: AppColors.dorado.withValues(alpha: 0.7), width: 1.5),
         ),
         child: Text(
           iniciales,

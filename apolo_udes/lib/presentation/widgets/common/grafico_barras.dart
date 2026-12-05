@@ -90,7 +90,7 @@ class GraficoBarras extends StatelessWidget {
                         color: total == 0
                             ? AppColors.textSecondary.withValues(alpha: 0.6)
                             : esResaltada
-                                ? colorPrincipal
+                                ? (valores[i].length == 1 ? const Color(0xFF9A6B12) : colorPrincipal)
                                 : AppColors.textPrimary,
                       ),
                     ),
@@ -101,14 +101,14 @@ class GraficoBarras extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 48),
             child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(8), bottom: Radius.circular(2)),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (var s = valores[i].length - 1; s >= 0; s--)
                     if (valores[i][s] > 0)
                       _parte(valores[i][s], total, altoBarra, colores[s % colores.length],
-                          variasPartes: valores[i].where((x) => x > 0).length > 1),
+                          variasPartes: valores[i].where((x) => x > 0).length > 1, resaltada: esResaltada),
                 ],
               ),
             ),
@@ -144,14 +144,27 @@ class GraficoBarras extends StatelessWidget {
   // Una parte de la barra. Si la barra tiene varias partes y esta mide al
   // menos 18 px, su número va adentro, en blanco u oscuro según el fondo
   // (con una sola parte no, porque repetiría el número de arriba).
-  Widget _parte(int valor, int total, double altoBarra, Color color, {required bool variasPartes}) {
+  Widget _parte(int valor, int total, double altoBarra, Color color,
+      {required bool variasPartes, bool resaltada = false}) {
     final altoParte = total == 0 ? 0.0 : altoBarra * valor / total;
     final conNumero = variasPartes && altoParte >= 18;
-    final texto = color.computeLuminance() > 0.45 ? const Color(0xFF1A1F27) : Colors.white;
+    // Una sola serie: degradado suave hacia arriba y la barra resaltada
+    // (por ejemplo "hoy") en dorado.
+    final base = resaltada && !variasPartes ? AppColors.dorado : color;
+    final texto = base.computeLuminance() > 0.45 ? const Color(0xFF1A1F27) : Colors.white;
     return Container(
       height: altoParte,
       width: double.infinity,
-      color: color,
+      decoration: BoxDecoration(
+        color: variasPartes ? color : null,
+        gradient: variasPartes
+            ? null
+            : LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [base, Color.lerp(base, Colors.white, 0.28)!],
+              ),
+      ),
       alignment: Alignment.center,
       child: conNumero
           ? FittedBox(

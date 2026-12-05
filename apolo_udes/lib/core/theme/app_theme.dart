@@ -67,16 +67,16 @@ class _Paleta {
 const _claro = _Paleta(
   primary: Color(0xFF0A4A98),
   boton: Color(0xFF0B4A99),
-  background: Color(0xFFECEEE9),
-  header: Color(0xFFFFFFFF),
+  background: Color(0xFFF1F4F9),
+  header: Color(0xFFF1F4F9),
   surface: Color(0xFFFFFFFF),
-  surfaceVariant: Color(0xFFF5F6F3),
+  surfaceVariant: Color(0xFFF5F7FB),
   textPrimary: Color(0xFF1B2433),
   textSecondary: Color(0xFF5B6472),
   textHint: Color(0xFF68707C),
-  border: Color(0xFFDCDFD8),
-  borderFuerte: Color(0xFFC9CDC5),
-  divider: Color(0xFFE5E7E2),
+  border: Color(0xFFE2E7EF),
+  borderFuerte: Color(0xFFC9D1DE),
+  divider: Color(0xFFE8ECF2),
   successLight: Color(0xFFDCEFE2),
   successText: Color(0xFF1D5E37),
   errorLight: Color(0xFFF8DCD8),
@@ -86,7 +86,7 @@ const _claro = _Paleta(
   infoLight: Color(0xFFE4E9F1),
   infoText: Color(0xFF2B3C5C),
   pendingLight: Color(0xFFE9E4F3),
-  pista: Color(0xFFE7E9E4),
+  pista: Color(0xFFE6EBF3),
   rail: Color(0xFF06387A),
   railBorde: Color(0xFF5D7FB0),
 );
@@ -95,7 +95,7 @@ const _oscuro = _Paleta(
   primary: Color(0xFF8FB4EA),
   boton: Color(0xFF2F6BC4),
   background: Color(0xFF0F141C),
-  header: Color(0xFF141B25),
+  header: Color(0xFF0F141C),
   surface: Color(0xFF171E29),
   surfaceVariant: Color(0xFF1E2733),
   textPrimary: Color(0xFFE6EBF2),
@@ -175,6 +175,33 @@ class AppColors {
   static const Color serie2 = Color(0xFF9DB5DC);
 
   static const Color textOnPrimary = Color(0xFFFFFFFF);
+
+  // ── Rediseño "ceremonia" (dic-2026) ──
+  // Degradado azul de la marca para el menú, el login y la tarjeta principal
+  // de Inicio, y el dorado de la toga para lo que se quiere destacar.
+  static const Color dorado = Color(0xFFD4A24C);
+  static const Color doradoClaro = Color(0xFFF3DDB0);
+  static const LinearGradient degradadoMarca = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF0D55AE), Color(0xFF073B7E), Color(0xFF03244F)],
+  );
+  static const LinearGradient degradadoRail = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF0A4A99), Color(0xFF03244F)],
+  );
+  static const LinearGradient degradadoBarra = LinearGradient(
+    colors: [Color(0xFF2F6BC4), Color(0xFF0B4A99)],
+  );
+
+  /// Sombra suave de las tarjetas (en oscuro no se ve, se usa el borde).
+  static List<BoxShadow> get sombra => isDark
+      ? const []
+      : const [
+          BoxShadow(color: Color(0x0D0B2447), blurRadius: 18, offset: Offset(0, 4)),
+          BoxShadow(color: Color(0x080B2447), blurRadius: 2, offset: Offset(0, 1)),
+        ];
 }
 
 class AppTextStyles {
@@ -182,8 +209,9 @@ class AppTextStyles {
   static const String fontMono = 'IBMPlexMono';
 
   static TextStyle get h1 => TextStyle(
-        fontSize: 22,
-        fontWeight: FontWeight.w600,
+        fontSize: 26,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
         color: AppColors.textPrimary,
       );
 
@@ -244,7 +272,7 @@ class AppTheme {
   static ThemeData get dark => _build(_oscuro, Brightness.dark);
 
   static ThemeData _build(_Paleta p, Brightness brillo) {
-    final redondeo = BorderRadius.circular(8);
+    final redondeo = BorderRadius.circular(10);
     return ThemeData(
       useMaterial3: true,
       brightness: brillo,
@@ -269,7 +297,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: p.border, width: 1),
         ),
         margin: EdgeInsets.zero,
@@ -277,7 +305,7 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

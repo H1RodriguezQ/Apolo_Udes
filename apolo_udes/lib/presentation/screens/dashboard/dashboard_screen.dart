@@ -22,7 +22,10 @@ const _irBitacora = Nav.bitacora;
 const _irAjustes = Nav.ajustes;
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  /// Datos de configuracion/evento. Por defecto se leen de Firestore; las
+  /// pruebas y las capturas pasan unos fijos.
+  final Stream<Map<String, dynamic>>? evento;
+  const DashboardScreen({super.key, this.evento});
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +34,7 @@ class DashboardScreen extends StatelessWidget {
     final dosColumnas = ancho >= 1100;
 
     final izquierda = [
-      const _TarjetaEvento(),
+      _TarjetaEvento(provider: provider, fuente: evento),
       const SizedBox(height: 20),
       _TarjetaAvance(provider: provider),
       const SizedBox(height: 20),
@@ -66,15 +69,23 @@ class DashboardScreen extends StatelessWidget {
 // ── Próxima ceremonia ──────────────────────────────────────────────────────
 
 class _TarjetaEvento extends StatelessWidget {
-  const _TarjetaEvento();
+  final AppProvider provider;
+  final Stream<Map<String, dynamic>>? fuente;
+  const _TarjetaEvento({required this.provider, this.fuente});
 
   @override
   Widget build(BuildContext context) {
-    final esAdmin = context.watch<AppProvider>().isAdmin;
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('configuracion').doc('evento').snapshots(),
+    final esAdmin = provider.isAdmin;
+    final stream = fuente ??
+        FirebaseFirestore.instance
+            .collection('configuracion')
+            .doc('evento')
+            .snapshots()
+            .map((d) => d.data() ?? <String, dynamic>{});
+    return StreamBuilder<Map<String, dynamic>>(
+      stream: stream,
       builder: (context, snap) {
-        final datos = snap.data?.data() ?? {};
+        final datos = snap.data ?? {};
         final cuando = datos['fechaCeremonia'] is Timestamp ? (datos['fechaCeremonia'] as Timestamp).toDate() : null;
         final fecha = cuando == null ? null : DateFormat("EEEE d 'de' MMMM", 'es_CO').format(cuando);
         // La hora solo si se configuró (una fecha sin hora queda a las 00:00).
@@ -83,63 +94,154 @@ class _TarjetaEvento extends StatelessWidget {
             : DateFormat('h:mm a', 'es_CO').format(cuando);
         final lugar = (datos['lugarCeremonia'] ?? datos['lugar'] ?? '') as String;
         final aforo = datos['aforoDisponible'];
+        final ahora = DateTime.now();
+        final dias = cuando == null
+            ? null
+            : DateTime(cuando.year, cuando.month, cuando.day).difference(DateTime(ahora.year, ahora.month, ahora.day)).inDays;
 
-        final columnaFecha = Column(
+        final confirmados = provider.invitaciones.where((i) => i.estado == EstadoInvitacion.confirmada).length;
+        const blanco = Colors.white;
+        final tenue = Colors.white.withValues(alpha: 0.72);
+
+        final titulo = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DatoEtiquetado(
-              etiqueta: 'Próxima ceremonia',
-              valor: fecha == null ? 'Fecha por confirmar' : _mayuscula(fecha),
-              nota: hora,
-            ),
+            const Text('PRÓXIMA CEREMONIA',
+                style: TextStyle(fontSize: 12, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: AppColors.doradoClaro)),
+            const SizedBox(height: 8),
+            Text(fecha == null ? 'Fecha por confirmar' : _mayuscula(fecha),
+                style: const TextStyle(fontSize: 28, height: 1.15, fontWeight: FontWeight.w700, color: blanco, letterSpacing: -0.4)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 18, runSpacing: 6, children: [
+              if (hora != null) _DatoHero(icono: Icons.schedule_rounded, texto: hora, color: tenue),
+              _DatoHero(icono: Icons.place_outlined, texto: lugar.isEmpty ? 'Lugar por definir' : lugar, color: tenue),
+              _DatoHero(icono: Icons.event_seat_outlined, texto: aforo == null ? 'Sillas sin definir' : '$aforo sillas', color: tenue),
+            ]),
             if (fecha == null && esAdmin)
               TextButton(
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: AppColors.doradoClaro),
                 onPressed: () => context.read<AppProvider>().setSelectedIndex(_irAjustes),
                 child: const Text('Configurar fecha'),
               ),
           ],
         );
-        final columnaLugar = DatoEtiquetado(etiqueta: 'Lugar', valor: lugar.isEmpty ? 'Por definir' : lugar);
-        final columnaAforo = DatoEtiquetado(
-          etiqueta: 'Sillas del auditorio',
-          valor: aforo == null ? '—' : '$aforo',
-          nota: '2 invitados por graduando',
-          mono: true,
-        );
 
-        return Tarjeta(
-          // Ancho: los tres datos en una fila y el lugar con más espacio (antes
-          // tenía 220 px fijos, se partía en 4 líneas y dejaba un hueco al lado).
-          child: LayoutBuilder(
-            builder: (context, caja) => caja.maxWidth >= 480
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 3, child: columnaFecha),
-                      const SizedBox(width: 24),
-                      Expanded(flex: 4, child: columnaLugar),
-                      const SizedBox(width: 24),
-                      Expanded(flex: 2, child: columnaAforo),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      columnaFecha,
-                      const SizedBox(height: 16),
-                      columnaLugar,
-                      const SizedBox(height: 16),
-                      columnaAforo
-                    ],
-                  ),
+        // Cuenta regresiva en un círculo dorado.
+        final cuenta = dias == null || dias < 0
+            ? null
+            : Container(
+                width: 112,
+                height: 112,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.08),
+                  border: Border.all(color: AppColors.dorado, width: 2),
+                ),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(dias == 0 ? '¡Hoy!' : '$dias',
+                      style: AppTextStyles.mono(size: dias == 0 ? 24 : 38, peso: FontWeight.w500, color: blanco)),
+                  if (dias > 0)
+                    Text(dias == 1 ? 'día' : 'días', style: const TextStyle(fontSize: 13, color: AppColors.doradoClaro)),
+                ]),
+              );
+
+        final cifras = Row(children: [
+          _CifraHero(valor: provider.graduandos.length, nombre: 'Graduandos'),
+          _CifraHero(valor: provider.invitaciones.where((i) => i.estado != EstadoInvitacion.anulada).length, nombre: 'Invitados'),
+          _CifraHero(valor: confirmados, nombre: 'Confirmados'),
+          _CifraHero(valor: provider.directivos.length, nombre: 'Directivos', ultima: true),
+        ]);
+
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: AppColors.degradadoMarca,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: AppColors.isDark
+                ? null
+                : const [BoxShadow(color: Color(0x260B4A99), blurRadius: 24, offset: Offset(0, 8))],
           ),
+          child: Stack(children: [
+            // Escudo de la universidad como marca de agua.
+            Positioned(
+              right: -40,
+              bottom: -60,
+              child: Opacity(
+                opacity: 0.07,
+                child: Image.asset('assets/images/udes_escudo.png', width: 300, color: Colors.white, colorBlendMode: BlendMode.srcIn),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 26, 28, 22),
+              child: LayoutBuilder(
+                builder: (context, caja) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    caja.maxWidth >= 520 && cuenta != null
+                        ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Expanded(child: titulo),
+                            const SizedBox(width: 20),
+                            cuenta,
+                          ])
+                        : titulo,
+                    const SizedBox(height: 22),
+                    Container(height: 1, color: Colors.white.withValues(alpha: 0.16)),
+                    const SizedBox(height: 16),
+                    cifras,
+                  ],
+                ),
+              ),
+            ),
+          ]),
         );
       },
     );
   }
 
   String _mayuscula(String t) => t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
+}
+
+class _DatoHero extends StatelessWidget {
+  final IconData icono;
+  final String texto;
+  final Color color;
+  const _DatoHero({required this.icono, required this.texto, required this.color});
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icono, size: 17, color: color),
+        const SizedBox(width: 6),
+        Flexible(child: Text(texto, style: TextStyle(fontSize: 14.5, color: color))),
+      ]);
+}
+
+class _CifraHero extends StatelessWidget {
+  final int valor;
+  final String nombre;
+  final bool ultima;
+  const _CifraHero({required this.valor, required this.nombre, this.ultima = false});
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Container(
+          decoration: ultima
+              ? null
+              : BoxDecoration(border: Border(right: BorderSide(color: Colors.white.withValues(alpha: 0.16)))),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(NumberFormat.decimalPattern('es_CO').format(valor),
+                  style: AppTextStyles.mono(size: 24, peso: FontWeight.w500, color: Colors.white)),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(nombre, style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.72))),
+            ),
+          ]),
+        ),
+      );
 }
 
 // ── Avance de las invitaciones ──────────────────────────────────────────────

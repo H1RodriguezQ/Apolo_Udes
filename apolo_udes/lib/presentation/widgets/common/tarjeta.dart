@@ -24,8 +24,9 @@ class Tarjeta extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.isDark ? AppColors.border : const Color(0xFFE9EDF3)),
+        boxShadow: AppColors.sombra,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -36,7 +37,7 @@ class Tarjeta extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(24, 20, 24, lineaBajoTitulo ? 16 : 0),
               child: Row(
                 children: [
-                  Expanded(child: Text(titulo!, style: AppTextStyles.h4.copyWith(fontSize: 16))),
+                  Expanded(child: Text(titulo!, style: AppTextStyles.h4.copyWith(fontSize: 17, fontWeight: FontWeight.w700))),
                   if (accion != null) accion!,
                 ],
               ),
@@ -96,13 +97,22 @@ class BarraAvance extends StatelessWidget {
   Widget build(BuildContext context) {
     final fraccion = total == 0 ? 0.0 : (valor / total).clamp(0.0, 1.0);
     return LayoutBuilder(builder: (context, caja) {
-      final barra = ClipRRect(
-        borderRadius: BorderRadius.circular(2),
-        child: LinearProgressIndicator(
-          value: fraccion,
-          minHeight: 14,
-          backgroundColor: AppColors.pista,
-          color: AppColors.boton,
+      // Barra redonda con el degradado de la marca; al llegar al 100 % se
+      // pone verde para que se note que ya está completo.
+      final barra = Container(
+        height: 12,
+        decoration: BoxDecoration(color: AppColors.pista, borderRadius: BorderRadius.circular(99)),
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: fraccion,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: fraccion >= 1
+                  ? const LinearGradient(colors: [Color(0xFF3FA36B), AppColors.success])
+                  : AppColors.degradadoBarra,
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
         ),
       );
       // Angosto (celular): el nombre y los números arriba, la barra completa abajo.
