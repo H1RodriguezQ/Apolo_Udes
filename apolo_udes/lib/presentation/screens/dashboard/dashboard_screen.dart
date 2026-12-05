@@ -162,15 +162,6 @@ class _TarjetaEvento extends StatelessWidget {
                 : const [BoxShadow(color: Color(0x260B4A99), blurRadius: 24, offset: Offset(0, 8))],
           ),
           child: Stack(children: [
-            // Escudo de la universidad como marca de agua.
-            Positioned(
-              right: -40,
-              bottom: -60,
-              child: Opacity(
-                opacity: 0.07,
-                child: Image.asset('assets/images/udes_escudo.png', width: 300, color: Colors.white, colorBlendMode: BlendMode.srcIn),
-              ),
-            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 26, 28, 22),
               child: LayoutBuilder(
