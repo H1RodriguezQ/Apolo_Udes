@@ -1185,22 +1185,21 @@ function destinatariosDe(solicitud) {
   }
 
   // Envío masivo. Los valores coinciden con las etiquetas del desplegable de
-  // Notificaciones: "todos", "confirmados", "pendientes". Ojo con dos detalles
-  // del dato que guarda Firestore:
-  //   · el estado de un invitado confirmado se escribe 'confirmada' (con a);
-  //   · "todos" son los que siguen vigentes: ni 'anulada' (le quitaron el
-  //     cupo) ni 'rechazada' (ya avisó que no asiste).
-  var invitados;
-  if (tipoDestinatarios === 'todos') {
-    invitados = listarColeccion('invitados').filter(function (inv) {
-      var estado = campoDocumento(inv, 'estado', '');
-      return estado !== 'anulada' && estado !== 'rechazada';
-    });
-  } else if (tipoDestinatarios === 'confirmados') {
-    invitados = buscarPor('invitados', 'estado', 'confirmada');
-  } else {
-    invitados = buscarPor('invitados', 'estado', 'pendiente');
-  }
+  // Notificaciones: "todos", "confirmados", "pendientes". Se usan los MISMOS
+  // valores que escribe la app y la página de confirmación:
+  //   · `estado: 'anulado'` = la universidad le quitó el cupo;
+  //   · `confirmacion: 'confirmado' | 'rechazado'` = lo que respondió él.
+  // (Antes se buscaba 'anulada', 'rechazada' y 'confirmada', que nunca
+  // existen: "todos" les escribía a anulados y a quienes dijeron que no, y
+  // "confirmados" no le llegaba a nadie.)
+  var invitados = listarColeccion('invitados').filter(function (inv) {
+    var estado = campoDocumento(inv, 'estado', '');
+    var respuesta = campoDocumento(inv, 'confirmacion', '');
+    if (estado === 'anulado' || respuesta === 'rechazado') return false;
+    if (tipoDestinatarios === 'confirmados') return respuesta === 'confirmado';
+    if (tipoDestinatarios === 'pendientes') return respuesta !== 'confirmado';
+    return true; // 'todos'
+  });
   var lista = [];
   for (var i = 0; i < invitados.length; i++) {
     var inv = invitados[i];
@@ -1247,11 +1246,26 @@ function enviarSolicitudesPendientes() {
     try {
       actualizarDocumento('solicitudes_correo', id, { estado: 'en_proceso' });
 
+      // Una campaña más grande que la cuota diaria sale por partes: en
+      // `enviadosA` queda a quién ya le llegó (IDs separados por comas) y al
+      // retomarla se salta a esas personas. Así nadie recibe el correo dos
+      // veces y la campaña termina sola en los días siguientes.
+      var yaEnviados = {};
+      var listaPrevia = String(campoDocumento(solicitud, 'enviadosA', ''));
+      if (listaPrevia) {
+        listaPrevia.split(',').forEach(function (k) { yaEnviados[k] = true; });
+      }
+      var enviados = Number(campoDocumento(solicitud, 'enviados', 0)) || 0;
+
       var destinatarios = destinatariosDe(solicitud);
-      var enviados = 0;
+      var omitidos = 0;
+      var faltan = 0;
 
       for (var j = 0; j < destinatarios.length; j++) {
         var destino = destinatarios[j];
+        var clave = destino.id || destino.correo;
+        if (yaEnviados[clave]) continue;
+        if (sinCuota) { faltan++; continue; }
         try {
           if (tipo === 'campana') {
             enviarCampana(destino.correo, solicitud);
@@ -1264,32 +1278,40 @@ function enviarSolicitudesPendientes() {
               // Un invitado sin código no puede entrar: mejor no mandar un
               // correo sin QR y avisar en el estado.
               Logger.log('Invitado sin código, se omite: ' + destino.id);
+              omitidos++;
               continue;
             }
             enviarInvitacion(destino.correo, datos);
           }
           enviados++;
+          yaEnviados[clave] = true;
         } catch (errorEnvio) {
           if (esFaltaDeCuota(errorEnvio)) {
             // Sin cuota, los demás también fallarían: se para aquí.
             Logger.log('Se acabó la cuota diaria de correos: ' + errorEnvio);
             sinCuota = true;
-            break;
+            faltan++;
+            continue;
           }
           // Un destinatario mal escrito no debe frenar a los demás: se sigue
           // con el siguiente y al final se guarda lo que sí se pudo mandar.
+          omitidos++;
           Logger.log('Fallo al enviar a ' + destino.correo + ': ' + errorEnvio);
         }
       }
 
-      if (sinCuota && enviados === 0) {
-        // Nadie lo recibió todavía: vuelve a 'pendiente' y sale completo
-        // en la siguiente vuelta con cuota, sin correos repetidos.
-        actualizarDocumento('solicitudes_correo', id, { estado: 'pendiente' });
+      if (faltan > 0) {
+        // Se acabó la cuota: vuelve a 'pendiente' con lo que ya salió, y la
+        // siguiente vuelta con cuota sigue desde ahí.
+        actualizarDocumento('solicitudes_correo', id, {
+          estado: 'pendiente',
+          enviados: enviados,
+          enviadosA: Object.keys(yaEnviados).join(',')
+        });
         continue;
       }
 
-      var estado = enviados === destinatarios.length && destinatarios.length > 0
+      var estado = enviados > 0 && omitidos === 0
         ? 'terminada'
         : (enviados > 0 ? 'en_proceso' : 'error');
       actualizarDocumento('solicitudes_correo', id, {

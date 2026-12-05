@@ -70,3 +70,42 @@ test('campaña que no alcanzó a salir vuelve a pendiente y frena las demás', (
   // s1 pasó a en_proceso y volvió a pendiente; s2 ni se tocó.
   assert.deepStrictEqual(escritos.map((e) => [e.id, e.estado]), [['s1', 'en_proceso'], ['s1', 'pendiente']]);
 });
+
+test('campaña más grande que la cuota sale por partes y sin repetir a nadie', () => {
+  const destinos = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, correo: id + '@a.co' }));
+  // Día 1: cuota para 2 correos.
+  let sol = { ...doc('s1', { tipo: 'campana' }), destinos };
+  let dia = servidor({ pendientes: { solicitudes_correo: [sol] }, cuota: 2 });
+  dia.ctx.enviarSolicitudesPendientes();
+  assert.deepStrictEqual(dia.enviados, ['a@a.co', 'b@a.co']);
+  const fin1 = dia.escritos[dia.escritos.length - 1];
+  assert.strictEqual(fin1.estado, 'pendiente');
+  assert.strictEqual(fin1.enviados, 2);
+
+  // Día 2: Firestore devuelve la solicitud con lo que guardó el día 1.
+  sol = { ...sol, fields: { ...sol.fields,
+    enviados: { integerValue: '2' }, enviadosA: { stringValue: fin1.enviadosA } } };
+  dia = servidor({ pendientes: { solicitudes_correo: [sol] }, cuota: 100 });
+  dia.ctx.enviarSolicitudesPendientes();
+  assert.deepStrictEqual(dia.enviados, ['c@a.co', 'd@a.co', 'e@a.co']);
+  const fin2 = dia.escritos[dia.escritos.length - 1];
+  assert.strictEqual(fin2.estado, 'terminada');
+  assert.strictEqual(fin2.enviados, 5);
+});
+
+test('destinatarios: nunca a anulados ni a quien dijo que no; "confirmados" sí encuentra', () => {
+  const ctx = vm.createContext({ Logger: { log() {} } });
+  vm.runInContext(codigo, ctx);
+  const inv = (id, campos) => doc(id, { id, correoInvitado: id + '@a.co', ...campos });
+  ctx.listarColeccion = () => [
+    inv('normal', { estado: 'enviado' }),
+    inv('confirmo', { estado: 'enviado', confirmacion: 'confirmado' }),
+    inv('dijoNo', { estado: 'enviado', confirmacion: 'rechazado' }),
+    inv('anulado', { estado: 'anulado', confirmacion: 'confirmado' }),
+  ];
+  const ids = (tipo) => Array.from(ctx.destinatariosDe(doc('x', { destinatarios: tipo }))).map((d) => d.id);
+  // (copiado a un arreglo de Node: el del contexto vm no es el mismo tipo)
+  assert.deepStrictEqual(ids('todos'), ['normal', 'confirmo']);
+  assert.deepStrictEqual(ids('confirmados'), ['confirmo']);
+  assert.deepStrictEqual(ids('pendientes'), ['normal']);
+});

@@ -28,7 +28,8 @@ Storage, roles, páginas públicas, código QR en la entrada, servidor de correo
 |---|---|---|---|
 | 1 | Alta | App Check apagado: cualquiera que copie la configuración puede escribir en el registro público con un script, sin pasar por la página. | Falta la clave del sitio y activarlo en la consola (lo hace el administrador). |
 | 2 | Alta | El reloj de 5–7 min empezaba al **abrir** el enlace. Los antivirus del correo (por ejemplo Safe Links de Outlook) abren los enlaces solos para revisarlos y podían gastar el tiempo del graduando antes de que él lo viera. | **Corregido:** el tiempo empieza al tocar "Empezar a registrar". |
-| 3 | Alta (disponibilidad) | Cuota de correos: un Gmail personal manda unos 100 correos al día. Al acabarse, los enlaces de registro quedaban marcados como "error" y las campañas a medias no se retomaban. | **Mitigado:** al acabarse la cuota el servidor se detiene y deja todo pendiente para el día siguiente. Falta decidir la cuenta (una cuenta institucional de Workspace manda 1.500 al día). |
+| 3 | Alta (disponibilidad) | Cuota de correos: un Gmail personal manda unos 100 correos al día. Al acabarse, los enlaces de registro quedaban marcados como "error" y las campañas a medias no se retomaban. | **Mitigado:** al acabarse la cuota el servidor se detiene y deja todo pendiente para el día siguiente; las campañas grandes siguen por partes donde quedaron. Falta decidir la cuenta (una cuenta institucional de Workspace manda 1.500 al día). |
+| 3b | Alta | Las campañas masivas buscaban estados que la app nunca escribe (`anulada`, `rechazada`, `confirmada`): "Todos" les escribía a invitados anulados y a quienes dijeron que no (gastando cuota), y "Confirmados" no le llegaba a nadie. | **Corregido:** se usan `estado: 'anulado'` y `confirmacion: 'confirmado' / 'rechazado'`, como la app. |
 | 4 | Media | En la entrada se puede digitar la **cédula** en vez de leer el QR. Quien conozca la cédula de un invitado puede entrar en su lugar si llega primero. | Por diseño (plan B si el QR falla). Recomendación: con cédula digitada, el operador pide el documento físico y compara el nombre que muestra la pantalla. |
 | 5 | Media | Las tablets de los operadores descargan la lista completa de invitados con sus códigos (para funcionar sin internet). Una tablet perdida o robada expone esos códigos. | Aceptado. Recomendación: tablets con bloqueo de pantalla, y si se pierde una, `regenerar-codigos.js` y reenviar. |
 | 6 | Baja | Sin internet, dos tablets podrían dejar pasar el mismo código (cada una decide sola hasta reconectarse). | Aceptado; la pantalla ya avisa "sin conexión". |
@@ -43,4 +44,6 @@ Storage, roles, páginas públicas, código QR en la entrada, servidor de correo
   reloj sin volver a preguntar.
 - `apps-script/test/cuota.test.js` (3 casos): reconoce el aviso de cuota en
   inglés y en español, deja los enlaces pendientes (no en error) y devuelve a
-  "pendiente" una campaña que no alcanzó a salir.
+  "pendiente" una campaña que no alcanzó a salir. Además, una campaña más
+  grande que la cuota sale por partes en varios días sin repetir a nadie
+  (`enviadosA`), y los filtros de "todos / confirmados / pendientes" (5 casos).
