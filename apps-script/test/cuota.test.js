@@ -109,3 +109,23 @@ test('destinatarios: nunca a anulados ni a quien dijo que no; "confirmados" sí 
   assert.deepStrictEqual(ids('confirmados'), ['confirmo']);
   assert.deepStrictEqual(ids('pendientes'), ['normal']);
 });
+
+test('invitado sin correo: recibe código, no se le manda nada', () => {
+  const ctx = vm.createContext({ Logger: { log() {} } });
+  vm.runInContext(codigo, ctx);
+  const escritos = [];
+  const enviados = [];
+  ctx.buscarPor = (col, campo, valor) => (col === 'invitados' && valor === 'pendiente'
+    ? [doc('soloCel', { celularInvitado: '3001234567' }), doc('conCorreo', { correoInvitado: 'x@a.co' })]
+    : []);
+  ctx.actualizarDocumento = (col, id, campos) => escritos.push({ id, ...campos });
+  ctx.enviarInvitacion = (correo) => enviados.push(correo);
+  ctx.datosDeInvitacion = () => ({ codigoAcceso: 'X' });
+  ctx.codigoInvitadoLibre = () => 'INV-PRUEBA';
+  ctx.enviarInvitacionesNuevas();
+  assert.deepStrictEqual(enviados, ['x@a.co']);
+  const soloCel = escritos.filter((e) => e.id === 'soloCel');
+  assert.strictEqual(soloCel.length, 1);
+  assert.strictEqual(soloCel[0].codigoQr, 'INV-PRUEBA');
+  assert.strictEqual(soloCel[0].correoAuto, 'sin_correo');
+});

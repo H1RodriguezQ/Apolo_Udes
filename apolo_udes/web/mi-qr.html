@@ -30,6 +30,10 @@
     .evento-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; color: #2d3748; font-size: 14px; }
     .evento-row:last-child { margin-bottom: 0; }
     .evento-row span { word-break: break-word; }
+    /* Descargar la invitación como imagen: para guardarla en el celular y
+       mostrarla en la entrada sin internet, o reenviarla por WhatsApp. */
+    .boton-descargar { display: block; width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 10px; background: #1A3A6B; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .boton-descargar:focus-visible { outline: 3px solid #C9A84C; outline-offset: 2px; }
     .footer { text-align: center; padding: 24px; color: #718096; font-size: 12px; }
   </style>
 </head>
@@ -213,6 +217,12 @@
     // La ceremonia se muestra debajo del aviso, solo si hay algo que decir.
     const evento = await eventoDeLaCeremonia(inv);
 
+    const nombre = (esDirectivo ? inv.nombre : inv.nombreInvitado) || '';
+    const detalle = esDirectivo ? (inv.cargo || '') : 'Invitado de ' + (inv.graduandoNombre || '');
+    const descargar = el('button', 'boton-descargar', 'Descargar invitación (imagen)');
+    descargar.type = 'button';
+    descargar.addEventListener('click', () => descargarImagen(qr, nombre, detalle, inv.codigoQr));
+
     card.replaceChildren(
       el('p', 'sub', 'Invitación para'),
       el('p', 'nombre', (esDirectivo ? inv.nombre : inv.nombreInvitado) || ''),
@@ -221,7 +231,46 @@
       el('p', 'codigo', inv.codigoQr),
       aviso,
       ...(evento ? [evento] : []),
+      descargar,
     );
+  }
+
+  // Arma un PNG con el nombre, el QR y el código, y lo descarga. Todo se
+  // dibuja aquí mismo (canvas): nada sale del celular.
+  function descargarImagen(qr, nombre, detalle, codigo) {
+    const origen = qr.querySelector('canvas') || qr.querySelector('img');
+    if (!origen) return;
+    const W = 720, H = 1000;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#0F2347'; g.fillRect(0, 0, W, 150);
+    g.fillStyle = '#C9A84C'; g.fillRect(0, 150, W, 8);
+    g.textAlign = 'center';
+    g.fillStyle = '#ffffff'; g.font = '800 34px Segoe UI, Arial, sans-serif';
+    g.fillText('UNIVERSIDAD DE SANTANDER', W / 2, 70);
+    g.fillStyle = '#B8CCE8'; g.font = '24px Segoe UI, Arial, sans-serif';
+    g.fillText('Ceremonia de grado · Código de acceso', W / 2, 112);
+    g.fillStyle = '#718096'; g.font = '24px Segoe UI, Arial, sans-serif';
+    g.fillText('Invitación para', W / 2, 220);
+    g.fillStyle = '#0F2347'; g.font = '800 38px Segoe UI, Arial, sans-serif';
+    g.fillText(nombre, W / 2, 270, W - 60);
+    g.fillStyle = '#4a5568'; g.font = '24px Segoe UI, Arial, sans-serif';
+    g.fillText(detalle, W / 2, 310, W - 60);
+    const lado = 440;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(origen, (W - lado) / 2, 350, lado, lado);
+    g.fillStyle = '#0F2347'; g.font = '700 22px Consolas, monospace';
+    g.fillText(codigo, W / 2, 840, W - 60);
+    g.fillStyle = '#718096'; g.font = '22px Segoe UI, Arial, sans-serif';
+    g.fillText('Válido para una sola entrada. Presente también su documento.', W / 2, 900, W - 60);
+    const a = document.createElement('a');
+    a.href = c.toDataURL('image/png');
+    a.download = 'invitacion-udes.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   cargar();

@@ -47,3 +47,18 @@ Storage, roles, páginas públicas, código QR en la entrada, servidor de correo
   "pendiente" una campaña que no alcanzó a salir. Además, una campaña más
   grande que la cuota sale por partes en varios días sin repetir a nadie
   (`enviadosA`), y los filtros de "todos / confirmados / pendientes" (5 casos).
+
+## Invitados sin correo (celular y WhatsApp)
+
+El correo del invitado ahora es opcional: hay que escribir **correo o
+celular** (al menos uno; las reglas lo exigen). Al terminar, la página muestra
+por cada invitado **Enviar por WhatsApp** (abre el chat con su número y el
+enlace de "Mi invitación") y **Ver invitación**. En "Mi invitación" hay un
+botón para **descargar la invitación como imagen** (se arma en el celular,
+no sale a ningún servidor). El servidor de correos le asigna el código a todo
+invitado registrado en la web, tenga o no correo; a quien no tiene correo no
+le manda nada. Seguridad: el enlace es secreto (ID aleatorio de 20
+caracteres) y el QR sigue sirviendo para una sola entrada; quien reciba el
+enlace reenviado podría usarlo, igual que un correo reenviado, por eso en la
+entrada se pide también el documento.
+

@@ -1432,8 +1432,17 @@ function enviarInvitacionesNuevas() {
     var inv = nuevos[i];
     var id = inv.name.split('/').pop();
     var correo = campoDocumento(inv, 'correoInvitado', '');
-    if (!correo) continue;
     try {
+      if (!correo) {
+        // Invitado sin correo (registrado solo con celular): igual necesita
+        // su código para entrar. El graduando le manda el enlace de "Mi
+        // invitación" por WhatsApp desde la página; aquí no se envía nada.
+        if (!campoDocumento(inv, 'codigoQr', '')) {
+          actualizarDocumento('invitados', id,
+            { codigoQr: codigoInvitadoLibre(), correoAuto: 'sin_correo' });
+        }
+        continue;
+      }
       var codigo = campoDocumento(inv, 'codigoQr', '');
       if (!codigo) {
         codigo = codigoInvitadoLibre();
@@ -1464,9 +1473,11 @@ function enviarInvitacionesNuevas() {
 function enviarCorreos() {
   enviarSolicitudesPendientes();
   enviarEnlacesRegistro();
-  // Para que los invitados registrados en la web reciban su invitación sola,
-  // quita las dos barras de la línea siguiente y guarda.
-  // enviarInvitacionesNuevas();
+  // Invitados registrados en la página: se les asigna el código (con o sin
+  // correo) y, si tienen correo, se les manda la invitación. Va activado:
+  // sin esto, quien se registra en la web nunca recibe código y el enlace
+  // de WhatsApp se queda en "Aún no está lista".
+  enviarInvitacionesNuevas();
 }
 
 /** Añade el menú "Apolo UDES" dentro del editor de Apps Script. */

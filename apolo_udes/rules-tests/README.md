@@ -51,6 +51,13 @@ $env:REGLAS = "..\firestore.rules"
 npx firebase emulators:exec --only firestore --project demo-apolo "node tiempo-registro.test.mjs"
 ```
 
+### Correo o celular del invitado (`contacto-invitado.test.mjs`)
+
+9 casos: el invitado se registra con correo, con celular o con los dos, pero
+nunca sin ninguno; el celular es colombiano de 10 dígitos que empieza por 3
+(sin `+57`, que la página quita antes). Se ejecuta igual que la anterior,
+cambiando el nombre del archivo.
+
 ## Notas técnicas (por qué está escrito así)
 
 - **Autenticación:** el emulador acepta JWT con `alg: "none"` y toma `sub` como

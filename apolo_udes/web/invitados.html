@@ -106,6 +106,12 @@
     .lista-final{list-style:none;margin:20px auto 0;max-width:340px;text-align:left}
     .lista-final li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--dorado-claro);font-size:16px}
     .lista-final li span{font-family:var(--sans);font-size:11px;color:var(--dorado-texto);letter-spacing:1px;text-transform:uppercase;align-self:center}
+    /* Cada invitado registrado trae su enlace para mandarlo por WhatsApp:
+       no todos los invitados tienen correo. */
+    .lista-final li{flex-wrap:wrap}
+    .lista-final .compartir{flex-basis:100%;display:flex;gap:8px;margin-top:6px}
+    .lista-final .compartir a{flex:1;text-align:center;font-family:var(--sans);font-size:13px;padding:8px 6px;border:1px solid var(--dorado);border-radius:6px;color:var(--azul);text-decoration:none}
+    .lista-final .compartir a.wa{background:#1f7a4d;border-color:#1f7a4d;color:#fff}
 
     /* Salidas de la pantalla final. No hay botón "Cerrar": los navegadores no
        dejan que una página cierre una pestaña que no abrió ella misma. */
@@ -208,7 +214,7 @@
         <div><span class="etiqueta">Ceremonia</span><b id="stat-ceremonia">—</b></div>
       </div>
 
-      <p class="nota" id="cupo-badge">Cada invitado recibirá en su correo una invitación con un código de acceso personal, válido para una sola entrada.</p>
+      <p class="nota" id="cupo-badge">Cada invitado recibirá una invitación con un código de acceso personal, válido para una sola entrada: por correo o, al terminar, por WhatsApp.</p>
 
       <!-- El tiempo NO empieza al abrir el enlace sino al tocar este botón:
            los antivirus del correo (por ejemplo Safe Links de Outlook) abren
@@ -502,8 +508,8 @@
       }
 
       document.getElementById('cupo-badge').textContent =
-        `Quedan ${disponibles} cupo${disponibles === 1 ? '' : 's'}. Cada invitado recibirá en su ` +
-        'correo una invitación con un código de acceso personal, válido para una sola entrada.';
+        `Quedan ${disponibles} cupo${disponibles === 1 ? '' : 's'}. Cada invitado recibirá ` +
+        'una invitación con un código de acceso personal, válido para una sola entrada: por correo o, al terminar, por WhatsApp.';
 
       // Formularios: uno por cupo libre (se numeran como el cupo que van a
       // ocupar). El innerHTML solo lleva texto fijo (el número del cupo, las
@@ -527,9 +533,15 @@
             <div class="msj" id="nombre-${i}-msj">Escriba solo letras, espacios, apóstrofes o guiones.</div>
           </div>
           <div class="campo">
-            <label class="etiqueta" for="correo-${i}">Correo electrónico</label>
+            <label class="etiqueta" for="correo-${i}">Correo electrónico (opcional)</label>
             <input id="correo-${i}" type="email" maxlength="254" autocomplete="${acCorreo}" placeholder="Ej.: nombre@gmail.com" aria-describedby="correo-${i}-msj">
             <div class="msj" id="correo-${i}-msj">Revise el correo: allí llegará la invitación.</div>
+          </div>
+          <div class="campo">
+            <label class="etiqueta" for="celular-${i}">Celular (opcional)</label>
+            <input id="celular-${i}" type="tel" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="Ej.: 3001234567" aria-describedby="celular-${i}-ayuda celular-${i}-msj">
+            <div class="ayuda" id="celular-${i}-ayuda">Escriba al menos el correo o el celular. Con el celular podrá mandarle la invitación por WhatsApp al terminar.</div>
+            <div class="msj" id="celular-${i}-msj">Celular colombiano de 10 dígitos que empieza por 3.</div>
           </div>
           <div class="campo">
             <label class="etiqueta" for="documento-${i}">Número de documento</label>
@@ -592,6 +604,8 @@
   // mensaje claro antes de enviar. Los patrones son los de
   // lib/core/validators/validadores_graduando.dart y de firestore.rules: si
   // cambia uno, cambian los tres (capa 1 aquí, capa 2 en las reglas).
+  // Celular colombiano: 10 dígitos que empiezan por 3 (igual que firestore.rules).
+  const RE_CELULAR = /^3\d{9}$/;
   const RE_CORREO = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
   const RE_DOCUMENTO = /^[1-9A-Za-z][A-Za-z0-9]{5,14}$/;
   const RE_NOMBRE = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ '-]*$/;
@@ -616,14 +630,17 @@
     const nombreEl = document.getElementById(`nombre-${i}`);
     const correoEl = document.getElementById(`correo-${i}`);
     const docEl = document.getElementById(`documento-${i}`);
-    [nombreEl, correoEl, docEl].forEach(el => marcarCampo(el, true));
+    const celEl = document.getElementById(`celular-${i}`);
+    [nombreEl, correoEl, docEl, celEl].forEach(el => marcarCampo(el, true));
 
     const nombre = nombreEl.value.trim();
     const correo = correoEl.value.trim().toLowerCase();
     // Se quitan puntos, espacios y guiones: "1.098.765.432" -> "1098765432"
     const documento = docEl.value.replace(/[\s.\-]/g, '');
 
-    const vacio = !nombre && !correo && !documento;
+    // Celular: se quitan espacios, guiones, paréntesis y el +57 del país.
+    const celular = celEl.value.replace(/[\s\-().]/g, '').replace(/^(\+?57)(?=3\d{9}$)/, '');
+    const vacio = !nombre && !correo && !documento && !celular;
     if (vacio) return { vacio: true };
 
     const errores = [];
@@ -631,16 +648,28 @@
       errores.push('nombre (solo letras, espacios, apóstrofes y guiones)');
       marcarCampo(nombreEl, false);
     }
-    if (!RE_CORREO.test(correo) || correo.includes('..')) {
+    // Correo y celular son opcionales cada uno (no todos los invitados
+    // tienen correo), pero tiene que venir al menos uno para hacerle llegar
+    // la invitación. Si se escriben, tienen que ser válidos.
+    if (correo && (!RE_CORREO.test(correo) || correo.includes('..'))) {
       errores.push('correo');
       marcarCampo(correoEl, false);
+    }
+    if (celular && !RE_CELULAR.test(celular)) {
+      errores.push('celular (10 dígitos, empieza por 3)');
+      marcarCampo(celEl, false);
+    }
+    if (!correo && !celular) {
+      errores.push('correo o celular (al menos uno)');
+      marcarCampo(correoEl, false);
+      marcarCampo(celEl, false);
     }
     if (!RE_DOCUMENTO.test(documento) || esDocumentoFicticio(documento)) {
       errores.push('documento (6 a 15 caracteres, sin empezar por 0 y sin valores de relleno)');
       marcarCampo(docEl, false);
     }
 
-    return { vacio: false, nombre, correo, documento, errores };
+    return { vacio: false, nombre, correo, celular, documento, errores };
   }
 
   // El botón de envío solo se habilita con la autorización de Ley 1581
@@ -714,7 +743,9 @@
       graduandoId: graduandoId,
       graduandoNombre: grad.nombreCompleto || '',
       nombreInvitado: inv.nombre,
-      correoInvitado: inv.correo,
+      // Sin correo el campo no se manda (las reglas lo aceptan ausente).
+      ...(inv.correo ? { correoInvitado: inv.correo } : {}),
+      ...(inv.celular ? { celularInvitado: inv.celular } : {}),
       documento: inv.documento,
       tipo: numero === 1 ? 'principal' : 'secundaria',
       estado: 'pendiente',
@@ -738,7 +769,7 @@
 
     try {
       await lote.commit();
-      return { ok: true, indiceRef: indiceRef };
+      return { ok: true, indiceRef: indiceRef, id: invRef.id };
     } catch (e) {
       return { ok: false, error: e, indiceRef: indiceRef };
     }
@@ -759,6 +790,7 @@
       const res = await intentarRegistro(inv, numero);
       if (res.ok) {
         window.cuposUsados = numero; // el servidor ya lo confirmó
+        inv.id = res.id; // para armar su enlace en la pantalla final
         return 'ok';
       }
 
@@ -810,7 +842,7 @@
         r[resultado]++;
         // Se guarda el cupo que ocupó para rotularlo bien en la lista final.
         if (resultado === 'ok') {
-          registrados.push({ nombre: inv.nombre, cupo: window.cuposUsados });
+          registrados.push({ nombre: inv.nombre, cupo: window.cuposUsados, id: inv.id, correo: inv.correo, celular: inv.celular });
         }
         if (resultado === 'sin-cupos') break; // ya no quedan cupos
       }
@@ -867,6 +899,28 @@
       const tag = document.createElement('span');
       tag.textContent = reg.cupo === 1 ? 'Principal' : 'Adicional';
       li.appendChild(tag);
+      // Enlace de "Mi invitación" (mi-qr.html): ahí aparece el QR cuando el
+      // servidor le asigna el código (unos minutos). Sirve para quien no
+      // tiene correo y como respaldo de quien sí.
+      const enlace = new URL('mi-qr.html?id=' + encodeURIComponent(reg.id), window.location.href).href;
+      const caja = document.createElement('div');
+      caja.className = 'compartir';
+      const wa = document.createElement('a');
+      wa.className = 'wa';
+      wa.target = '_blank';
+      wa.rel = 'noopener';
+      // Con celular, el chat se abre directo con el invitado (57 = Colombia).
+      wa.href = 'https://wa.me/' + (reg.celular ? '57' + reg.celular : '') + '?text=' + encodeURIComponent(
+        'Hola ' + reg.nombre + ', esta es tu invitación a la ceremonia de grado de la UDES. ' +
+        'Abre el enlace y muestra el código QR en la entrada, junto con tu documento: ' + enlace);
+      wa.textContent = 'Enviar por WhatsApp';
+      const ver = document.createElement('a');
+      ver.target = '_blank';
+      ver.rel = 'noopener';
+      ver.href = enlace;
+      ver.textContent = 'Ver invitación';
+      caja.append(wa, ver);
+      li.appendChild(caja);
       lista.appendChild(li);
     });
 
@@ -881,6 +935,14 @@
       document.getElementById('success-texto').textContent =
         `Se registraron ${r.ok} de ${invitados.length} invitados. ` +
         detalles.join(' · ') + '.';
+    }
+    if (!detalles.length) {
+      const sinCorreo = registrados.filter((reg) => !reg.correo).length;
+      document.getElementById('success-texto').textContent =
+        (sinCorreo
+          ? 'Mande a cada invitado su enlace por WhatsApp ahora: esta lista no se vuelve a mostrar. '
+          : 'Cada invitado recibirá su invitación por correo en unos minutos; también puede mandarle el enlace por WhatsApp. ') +
+        'El código QR aparece en el enlace a los pocos minutos. En la entrada también pueden ingresar con su documento.';
     }
     document.getElementById('success').style.display = 'block';
     window.scrollTo({ top: 0, behavior: 'smooth' });

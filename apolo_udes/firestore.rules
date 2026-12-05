@@ -113,6 +113,12 @@ service cloud.firestore {
         && campo.matches("^[1-9A-Za-z][A-Za-z0-9]{5,14}$");
     }
 
+    // Celular colombiano: 10 digitos que empiezan por 3 (sin +57, sin
+    // espacios). Mismo patron que RE_CELULAR en web/invitados.html.
+    function esCelular(campo) {
+      return campo is string && campo.matches("^3[0-9]{9}$");
+    }
+
     function perfilValido(d) {
       return d.rol in ['admin', 'operador', 'consulta']
         && d.get('estado', 'activo') in ['activo', 'inactivo', 'eliminado']
@@ -277,8 +283,8 @@ service cloud.firestore {
       allow create: if
            request.resource.data.keys().hasOnly([
              'id', 'graduandoId', 'graduandoNombre', 'nombreInvitado',
-             'correoInvitado', 'documento', 'tipo', 'estado', 'fechaRegistro',
-             'cupo'
+             'correoInvitado', 'celularInvitado', 'documento', 'tipo', 'estado',
+             'fechaRegistro', 'cupo'
            ])
         && request.resource.data.id == invitadoId
         // El nombre del graduando que queda guardado tiene que ser el REAL
@@ -294,7 +300,15 @@ service cloud.firestore {
         // que valida validadores_graduando.dart: no se cuela nada que la app
         // ya rechazaria (tampoco HTML, comillas ni otros caracteres).
         && esNombrePersona(request.resource.data.nombreInvitado, 80)
-        && esCorreo(request.resource.data.correoInvitado)
+        // Correo y celular son opcionales cada uno (no todos los invitados
+        // tienen correo; con el celular se le manda por WhatsApp), pero tiene
+        // que venir al menos uno, y el que venga tiene que ser valido.
+        && ('correoInvitado' in request.resource.data
+            || 'celularInvitado' in request.resource.data)
+        && (!('correoInvitado' in request.resource.data)
+            || esCorreo(request.resource.data.correoInvitado))
+        && (!('celularInvitado' in request.resource.data)
+            || esCelular(request.resource.data.celularInvitado))
         && esDocumento(request.resource.data.documento)
         && request.resource.data.tipo in ['principal', 'secundaria']
         && request.resource.data.estado == 'pendiente'
