@@ -14,7 +14,8 @@ service cloud.firestore {
     // Registro publico abierto. Dos controles:
     // 1. `cierreRegistro` (configuracion/evento): ultimo dia para registrar.
     // 2. Tiempo por graduando (pedido de la Direccion por el pico): desde la
-    //    PRIMERA vez que abre su enlace, la pagina guarda `inicioRegistro`
+    //    momento en que toca "Empezar a registrar" (abrir el enlace no
+    //    gasta tiempo), la pagina guarda `inicioRegistro`
     //    (hora del servidor, una sola vez) en graduandos_publico. Solo puede
     //    registrar durante `minutosRegistro` minutos (5 a 7, por defecto 7);
     //    despues queda cerrado para el, aunque recargue la pagina.

@@ -209,6 +209,15 @@
       </div>
 
       <p class="nota" id="cupo-badge">Cada invitado recibirá en su correo una invitación con un código de acceso personal, válido para una sola entrada.</p>
+
+      <!-- El tiempo NO empieza al abrir el enlace sino al tocar este botón:
+           los antivirus del correo (por ejemplo Safe Links de Outlook) abren
+           los enlaces solos para revisarlos y gastarían los minutos del
+           graduando antes de que él lo abra. -->
+      <div id="bloque-empezar" style="display:none;">
+        <p class="nota" id="empezar-texto"></p>
+        <button class="boton" type="button" id="btn-empezar">Empezar a registrar</button>
+      </div>
     </section>
 
     <!-- Formulario: un bloque por cupo libre (lo construye el script) -->
@@ -324,7 +333,7 @@
   function mensajeCerrado() {
     mostrarError(
       'Se acabó el tiempo para registrar',
-      `Tenías ${window.minutosRegistro || MINUTOS_DEFECTO} minutos desde la primera vez que abriste este enlace ` +
+      `Tenías ${window.minutosRegistro || MINUTOS_DEFECTO} minutos desde que empezaste el registro ` +
       'y ese tiempo ya terminó. Si necesitas ayuda, comunícate con la Dirección de Graduados.'
     );
   }
@@ -531,24 +540,45 @@
         container.appendChild(card);
       }
 
-      // Desde aquí corre su tiempo (o sigue corriendo, si ya había abierto
-      // el enlace antes). Se mide el desfase del reloj del celular contra el
+      // Desde aquí corre su tiempo (o sigue corriendo, si ya lo había
+      // empezado antes). Se mide el desfase del reloj del celular contra el
       // del servidor para que la cuenta regresiva coincida con las reglas.
       window.minutosRegistro = minutos;
-      const [inicio] = await Promise.all([obtenerInicio(grad), medirDesfase()]);
-      if (inicio === null) {
-        mostrarError('No se pudo abrir el registro', 'Revisa tu conexión a internet y vuelve a abrir el enlace.');
-        return;
+      async function empezar() {
+        const [inicio] = await Promise.all([obtenerInicio(grad), medirDesfase()]);
+        if (inicio === null) {
+          mostrarError('No se pudo abrir el registro', 'Revisa tu conexión a internet y vuelve a abrir el enlace.');
+          return;
+        }
+        window.ventana = { fin: inicio + minutos * 60000 };
+        if (ventanaCerrada()) {
+          mensajeCerrado();
+          return;
+        }
+        iniciarReloj(window.ventana.fin);
+        document.getElementById('bloque-empezar').style.display = 'none';
+        document.getElementById('info-graduando').style.display = 'block';
+        document.getElementById('formulario').style.display = 'block';
       }
-      window.ventana = { fin: inicio + minutos * 60000 };
-      if (ventanaCerrada()) {
-        mensajeCerrado();
-        return;
-      }
-      iniciarReloj(window.ventana.fin);
 
-      document.getElementById('info-graduando').style.display = 'block';
-      document.getElementById('formulario').style.display = 'block';
+      if (grad.inicioRegistro) {
+        // Ya lo había empezado: el tiempo sigue corriendo, no se pregunta.
+        await empezar();
+      } else {
+        // Primera vez: se explica el tiempo y se espera a que el graduando
+        // toque el botón. Abrir el enlace no gasta nada.
+        document.getElementById('empezar-texto').textContent =
+          `Tendrá ${minutos} minutos para registrar a sus invitados desde que toque el botón. ` +
+          'Tenga a mano el nombre, el correo y el documento de cada uno. El tiempo no se reinicia.';
+        document.getElementById('bloque-empezar').style.display = 'block';
+        document.getElementById('info-graduando').style.display = 'block';
+        const btn = document.getElementById('btn-empezar');
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = 'Abriendo…';
+          await empezar();
+        }, { once: true });
+      }
 
     }).catch((e) => {
       console.error(e);

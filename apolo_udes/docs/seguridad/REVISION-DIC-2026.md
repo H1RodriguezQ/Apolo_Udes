@@ -1,0 +1,46 @@
+# Revisión de seguridad (diciembre de 2026)
+
+Revisión de todo el sistema antes de la ceremonia: reglas de Firestore y
+Storage, roles, páginas públicas, código QR en la entrada, servidor de correos
+(Apps Script) y secretos en el repositorio. Ordenado de más a menos grave.
+
+## Lo que ya estaba bien
+
+- **Reglas de Firestore:** todo cerrado por defecto; el registro público solo
+  puede ocupar cupos que existen, no inflar el contador, ni repetir cédula; la
+  hora la pone el servidor; bitácoras solo de inserción.
+- **Storage:** cerrado por completo.
+- **Códigos QR:** 26 caracteres al azar (unos 130 bits) generados con azar
+  seguro; no se pueden adivinar. Cada código entra una sola vez: la colección
+  `usos` decide en el servidor quién llegó primero aunque lean dos tablets.
+- **IDs de los enlaces** (graduando, invitado, directivo): aleatorios de 20
+  caracteres; no se pueden recorrer.
+- **Secretos:** no hay cuentas de servicio, llaves ni contraseñas en el
+  repositorio ni en su historial. La `apiKey` de Firebase que aparece en las
+  páginas es pública por diseño (identifica el proyecto, no da permisos).
+- **Correos:** todo dato que entra a la plantilla se escapa (no se puede
+  inyectar HTML); los botones de "No podré asistir" piden un toque, así que
+  un antivirus que abre el enlace no responde por la persona.
+
+## Hallazgos
+
+| # | Gravedad | Hallazgo | Estado |
+|---|---|---|---|
+| 1 | Alta | App Check apagado: cualquiera que copie la configuración puede escribir en el registro público con un script, sin pasar por la página. | Falta la clave del sitio y activarlo en la consola (lo hace el administrador). |
+| 2 | Alta | El reloj de 5–7 min empezaba al **abrir** el enlace. Los antivirus del correo (por ejemplo Safe Links de Outlook) abren los enlaces solos para revisarlos y podían gastar el tiempo del graduando antes de que él lo viera. | **Corregido:** el tiempo empieza al tocar "Empezar a registrar". |
+| 3 | Alta (disponibilidad) | Cuota de correos: un Gmail personal manda unos 100 correos al día. Al acabarse, los enlaces de registro quedaban marcados como "error" y las campañas a medias no se retomaban. | **Mitigado:** al acabarse la cuota el servidor se detiene y deja todo pendiente para el día siguiente. Falta decidir la cuenta (una cuenta institucional de Workspace manda 1.500 al día). |
+| 4 | Media | En la entrada se puede digitar la **cédula** en vez de leer el QR. Quien conozca la cédula de un invitado puede entrar en su lugar si llega primero. | Por diseño (plan B si el QR falla). Recomendación: con cédula digitada, el operador pide el documento físico y compara el nombre que muestra la pantalla. |
+| 5 | Media | Las tablets de los operadores descargan la lista completa de invitados con sus códigos (para funcionar sin internet). Una tablet perdida o robada expone esos códigos. | Aceptado. Recomendación: tablets con bloqueo de pantalla, y si se pierde una, `regenerar-codigos.js` y reenviar. |
+| 6 | Baja | Sin internet, dos tablets podrían dejar pasar el mismo código (cada una decide sola hasta reconectarse). | Aceptado; la pantalla ya avisa "sin conexión". |
+| 7 | Baja | Sin Política de Seguridad de Contenido (CSP) en la web. | Pendiente, como ya decía FORTALECIMIENTO.md. Las páginas no meten datos del público con `innerHTML`. |
+| 8 | Baja | Google recomienda reCAPTCHA **Enterprise** para integraciones nuevas de App Check (el código usa reCAPTCHA v3, que sigue funcionando). | Para decidir al activar App Check. |
+
+## Pruebas
+
+- Página de registro en Chrome contra el emulador: al abrir el enlace **no**
+  se guarda `inicioRegistro` ni se ve el formulario; al tocar el botón se
+  guarda la hora del servidor y el reloj marca 07:00; al recargar sigue el
+  reloj sin volver a preguntar.
+- `apps-script/test/cuota.test.js` (3 casos): reconoce el aviso de cuota en
+  inglés y en español, deja los enlaces pendientes (no en error) y devuelve a
+  "pendiente" una campaña que no alcanzó a salir.

@@ -52,7 +52,8 @@ El administrador puede seguir agregando invitados desde la app.
 
 **Tiempo por graduando (pedido de la Dirección por el pico).** Cada graduando
 tiene 5, 6 o 7 minutos (**Ajustes → Tiempo para registrar invitados**, 7 por
-defecto) desde la **primera** vez que abre su enlace. Esa hora la guarda el
+defecto) desde que toca **Empezar a registrar** en su enlace (abrirlo no gasta
+tiempo: los antivirus del correo abren los enlaces solos para revisarlos). Esa hora la guarda el
 servidor una sola vez en `graduandos_publico/{id}.inicioRegistro`; la página
 muestra un reloj y, al llegar a cero, *"Se acabó el tiempo para registrar"*.
 Recargar o abrir el enlace en otro celular no da más tiempo: las reglas

@@ -1219,6 +1219,17 @@ function destinatariosDe(solicitud) {
 }
 
 /**
+ * ¿El error es porque se acabó la cuota diaria de correos de la cuenta?
+ * (Gmail personal: 100 destinatarios al día; cuenta de Workspace: 1.500.)
+ * Google lo avisa en inglés o en español según el idioma de la cuenta.
+ * Cuando pasa, NO se marca nada como error: se deja pendiente y el
+ * despachador lo vuelve a intentar cuando Google renueve la cuota.
+ */
+function esFaltaDeCuota(error) {
+  return /too many times|demasiadas veces/i.test(String(error && error.message || error));
+}
+
+/**
  * Procesa TODAS las solicitudes pendientes de la app. Se marca cada una como
  * 'en_proceso' ANTES de enviar para que dos disparos seguidos no manden el
  * mismo correo dos veces.
@@ -1227,7 +1238,8 @@ function enviarSolicitudesPendientes() {
   var pendientes = buscarPor('solicitudes_correo', 'estado', 'pendiente');
   Logger.log('Solicitudes pendientes: ' + pendientes.length);
 
-  for (var i = 0; i < pendientes.length; i++) {
+  var sinCuota = false;
+  for (var i = 0; i < pendientes.length && !sinCuota; i++) {
     var solicitud = pendientes[i];
     var id = solicitud.name.split('/').pop();
     var tipo = campoDocumento(solicitud, 'tipo', 'campana');
@@ -1258,10 +1270,23 @@ function enviarSolicitudesPendientes() {
           }
           enviados++;
         } catch (errorEnvio) {
+          if (esFaltaDeCuota(errorEnvio)) {
+            // Sin cuota, los demás también fallarían: se para aquí.
+            Logger.log('Se acabó la cuota diaria de correos: ' + errorEnvio);
+            sinCuota = true;
+            break;
+          }
           // Un destinatario mal escrito no debe frenar a los demás: se sigue
           // con el siguiente y al final se guarda lo que sí se pudo mandar.
           Logger.log('Fallo al enviar a ' + destino.correo + ': ' + errorEnvio);
         }
+      }
+
+      if (sinCuota && enviados === 0) {
+        // Nadie lo recibió todavía: vuelve a 'pendiente' y sale completo
+        // en la siguiente vuelta con cuota, sin correos repetidos.
+        actualizarDocumento('solicitudes_correo', id, { estado: 'pendiente' });
+        continue;
       }
 
       var estado = enviados === destinatarios.length && destinatarios.length > 0
@@ -1312,6 +1337,11 @@ function enviarEnlacesRegistro() {
       enviarCorreoRegistro(correo, datosDeRegistro(graduando));
       actualizrEstadoRegistro(id, 'enviado');
     } catch (error) {
+      if (esFaltaDeCuota(error)) {
+        // Se queda en 'pendiente' y sale en la siguiente vuelta con cuota.
+        Logger.log('Se acabó la cuota diaria de correos: ' + error);
+        break;
+      }
       Logger.log('Fallo el enlace de registro de ' + id + ': ' + error);
       actualizrEstadoRegistro(id, 'error');
     }
@@ -1396,6 +1426,9 @@ function enviarInvitacionesNuevas() {
         { estado: 'enviado', correoAuto: 'enviado', fechaEnvio: new Date() });
     } catch (error) {
       Logger.log('Fallo con el invitado ' + id + ': ' + error);
+      // Sin cuota no tiene sentido seguir: queda con correoAuto 'pendiente'
+      // y se reintenta con el mismo código en la siguiente vuelta.
+      if (esFaltaDeCuota(error)) break;
     }
   }
 }
