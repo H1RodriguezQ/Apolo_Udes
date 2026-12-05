@@ -14,7 +14,8 @@ service cloud.firestore {
     // Registro publico abierto. Dos controles:
     // 1. `cierreRegistro` (configuracion/evento): ultimo dia para registrar.
     // 2. Tiempo por graduando (pedido de la Direccion por el pico): desde la
-    //    PRIMERA vez que abre su enlace, la pagina guarda `inicioRegistro`
+    //    momento en que toca "Empezar a registrar" (abrir el enlace no
+    //    gasta tiempo), la pagina guarda `inicioRegistro`
     //    (hora del servidor, una sola vez) en graduandos_publico. Solo puede
     //    registrar durante `minutosRegistro` minutos (5 a 7, por defecto 7);
     //    despues queda cerrado para el, aunque recargue la pagina.
@@ -110,6 +111,12 @@ service cloud.firestore {
     function esDocumento(campo) {
       return campo is string
         && campo.matches("^[1-9A-Za-z][A-Za-z0-9]{5,14}$");
+    }
+
+    // Celular colombiano: 10 digitos que empiezan por 3 (sin +57, sin
+    // espacios). Mismo patron que RE_CELULAR en web/invitados.html.
+    function esCelular(campo) {
+      return campo is string && campo.matches("^3[0-9]{9}$");
     }
 
     function perfilValido(d) {
@@ -276,8 +283,8 @@ service cloud.firestore {
       allow create: if
            request.resource.data.keys().hasOnly([
              'id', 'graduandoId', 'graduandoNombre', 'nombreInvitado',
-             'correoInvitado', 'documento', 'tipo', 'estado', 'fechaRegistro',
-             'cupo'
+             'correoInvitado', 'celularInvitado', 'documento', 'tipo', 'estado',
+             'fechaRegistro', 'cupo'
            ])
         && request.resource.data.id == invitadoId
         // El nombre del graduando que queda guardado tiene que ser el REAL
@@ -293,7 +300,15 @@ service cloud.firestore {
         // que valida validadores_graduando.dart: no se cuela nada que la app
         // ya rechazaria (tampoco HTML, comillas ni otros caracteres).
         && esNombrePersona(request.resource.data.nombreInvitado, 80)
-        && esCorreo(request.resource.data.correoInvitado)
+        // Correo y celular son opcionales cada uno (no todos los invitados
+        // tienen correo; con el celular se le manda por WhatsApp), pero tiene
+        // que venir al menos uno, y el que venga tiene que ser valido.
+        && ('correoInvitado' in request.resource.data
+            || 'celularInvitado' in request.resource.data)
+        && (!('correoInvitado' in request.resource.data)
+            || esCorreo(request.resource.data.correoInvitado))
+        && (!('celularInvitado' in request.resource.data)
+            || esCelular(request.resource.data.celularInvitado))
         && esDocumento(request.resource.data.documento)
         && request.resource.data.tipo in ['principal', 'secundaria']
         && request.resource.data.estado == 'pendiente'

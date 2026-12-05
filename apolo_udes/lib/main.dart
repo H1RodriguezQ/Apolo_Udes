@@ -36,18 +36,20 @@ void main() async {
 
   // App Check: Firestore solo atiende peticiones que vengan de ESTA app o
   // de ESTA página web, no de un script que copió la configuración.
-  //   - Web: reCAPTCHA v3, con la clave del sitio (no es secreta).
+  //   - Web: reCAPTCHA de Fraud Defense (antes Enterprise), con la clave
+  //     del sitio. No es secreta: va igual en las páginas públicas.
   //   - Tablets: no están en Play Store, así que Play Integrity no las
   //     reconoce; se usa un token de depuración registrado en la consola,
   //     uno por cada tablet autorizada.
-  // Las claves llegan con --dart-define al compilar (no van en el código).
-  // Si no se pasan, App Check no se activa y la app funciona como antes.
-  const claveRecaptcha = String.fromEnvironment('RECAPTCHA_KEY');
+  // El token de las tablets llega con --dart-define al compilar (ese sí no
+  // va en el código). Sin token, App Check no se activa en la tablet.
+  const claveRecaptcha = String.fromEnvironment('RECAPTCHA_KEY',
+      defaultValue: '6LdIWEAuAAAAANWJ_GzORgUuXy7Flg9fuvy8CSXY');
   const tokenTablet = String.fromEnvironment('APPCHECK_TOKEN');
   if (!usarEmulador) {
     try {
       if (kIsWeb && claveRecaptcha.isNotEmpty) {
-        await FirebaseAppCheck.instance.activate(providerWeb: ReCaptchaV3Provider(claveRecaptcha));
+        await FirebaseAppCheck.instance.activate(providerWeb: ReCaptchaEnterpriseProvider(claveRecaptcha));
       } else if (!kIsWeb && tokenTablet.isNotEmpty) {
         await FirebaseAppCheck.instance.activate(
           providerAndroid: const AndroidDebugProvider(debugToken: tokenTablet),

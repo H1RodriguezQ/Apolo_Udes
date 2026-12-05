@@ -28,10 +28,14 @@ vieja de cada tablet, porque cambia la firma.
 
 ### 2. App Check (S-13)
 1. Firebase Console → **App Check** → **Apps**.
-2. App web: registrar con **reCAPTCHA v3**. Google da una clave del sitio
-   (empieza por `6L`). Guardarla en `C:\Apolo-Udes\claves\recaptcha-key.txt`
-   y pegarla en la constante `CLAVE_RECAPTCHA` de `web/invitados.html`,
-   `confirmar.html`, `directivos.html` y `mi-qr.html`.
+2. App web: **hecho el 5 de diciembre de 2026.** Se creó la clave
+   "Apolo UDES web" (puntuación, dominios `apolo-udes.web.app`,
+   `apolo-udes.firebaseapp.com` y `localhost`) en el proyecto de Cloud
+   `apolo-udes`, y la app `apolo_udes (web)` quedó registrada con
+   **Fraud Defense** (antes reCAPTCHA Enterprise; Google marcó el
+   reCAPTCHA clásico como obsoleto). La clave del sitio ya está en las cuatro
+   páginas públicas y en `lib/main.dart` (no es secreta). Gratis hasta
+   10.000 evaluaciones al mes; cada visitante gasta una por hora.
 3. App Android: registrar con **Play Integrity** (lo pide la consola), luego
    en el menú de la app → **Administrar tokens de depuración** → crear uno.
    Guardarlo en `C:\Apolo-Udes\claves\appcheck-token.txt`.
@@ -52,7 +56,8 @@ El administrador puede seguir agregando invitados desde la app.
 
 **Tiempo por graduando (pedido de la Dirección por el pico).** Cada graduando
 tiene 5, 6 o 7 minutos (**Ajustes → Tiempo para registrar invitados**, 7 por
-defecto) desde la **primera** vez que abre su enlace. Esa hora la guarda el
+defecto) desde que toca **Empezar a registrar** en su enlace (abrirlo no gasta
+tiempo: los antivirus del correo abren los enlaces solos para revisarlos). Esa hora la guarda el
 servidor una sola vez en `graduandos_publico/{id}.inicioRegistro`; la página
 muestra un reloj y, al llegar a cero, *"Se acabó el tiempo para registrar"*.
 Recargar o abrir el enlace en otro celular no da más tiempo: las reglas
