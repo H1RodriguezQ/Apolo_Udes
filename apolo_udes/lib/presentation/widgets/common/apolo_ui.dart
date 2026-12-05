@@ -38,12 +38,11 @@ class EncabezadoPantalla extends StatelessWidget {
     final angosto = MediaQuery.sizeOf(context).width < 800;
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 76),
-      padding: EdgeInsets.symmetric(horizontal: angosto ? 16 : 32, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.header,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
-      ),
+      // Sin barra blanca ni borde: el título queda sobre el fondo, grande,
+      // como el encabezado de una página.
+      constraints: const BoxConstraints(minHeight: 84),
+      padding: EdgeInsets.fromLTRB(angosto ? 16 : 32, angosto ? 12 : 22, angosto ? 16 : 32, 4),
+      color: AppColors.header,
       child: Row(
         children: [
           if (alVolver != null) ...[
@@ -586,8 +585,8 @@ class PantallaApolo extends StatelessWidget {
         encabezado,
         Expanded(
           child: desplazable
-              ? SingleChildScrollView(padding: EdgeInsets.all(margen), child: cuerpo)
-              : Padding(padding: EdgeInsets.all(margen), child: cuerpo),
+              ? SingleChildScrollView(padding: EdgeInsets.fromLTRB(margen, 16, margen, margen), child: cuerpo)
+              : Padding(padding: EdgeInsets.fromLTRB(margen, 16, margen, margen), child: cuerpo),
         ),
       ],
     );

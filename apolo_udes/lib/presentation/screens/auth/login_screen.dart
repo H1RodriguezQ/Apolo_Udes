@@ -160,8 +160,9 @@ class _LoginScreenState extends State<LoginScreen>
       padding: const EdgeInsets.fromLTRB(40, 40, 40, 40),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.isDark ? AppColors.border : const Color(0xFFE9EDF3)),
+        boxShadow: AppColors.sombra,
       ),
       child: Form(
         key: _formKey,
