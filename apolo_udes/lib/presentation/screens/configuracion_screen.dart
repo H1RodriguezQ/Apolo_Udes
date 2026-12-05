@@ -600,6 +600,18 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
             'con el script deploy/limpieza.js.',
             style: AppTextStyles.bodySmall.copyWith(height: 1.5),
           ),
+          const SizedBox(height: 10),
+          Text(
+            'Antes de borrar, guarda la ceremonia en el Histórico y descarga su informe PDF: así quedan sus números '
+            'para comparar con las próximas. El script no borra si la ceremonia no está guardada.',
+            style: AppTextStyles.bodySmall.copyWith(height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          BotonSecundario(
+            texto: 'Ir al Histórico',
+            icono: Icons.insights_outlined,
+            onPressed: () => context.read<AppProvider>().setSelectedIndex(Nav.historico),
+          ),
         ],
       ),
     );

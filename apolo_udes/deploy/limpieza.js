@@ -4,6 +4,10 @@
 //   node limpieza.js <ruta/serviceAccount.json>            # lista lo que borraría
 //   node limpieza.js <ruta/serviceAccount.json> --aplicar  # borra de verdad
 //
+// Antes de borrar, la ceremonia debe estar guardada en el Histórico de la app
+// (botón "Guardar ceremonia actual"). Si no lo está, --aplicar se detiene para
+// no perder sus números; --sin-historico lo salta a propósito.
+//
 // Qué borra: graduandos de prueba (y su espejo público), sus cupos, sus
 // invitados, los índices que apunten a ellos y los escaneos `tipo=desconocido`
 // del punto de validación. Es decir, TODO salvo el graduando protegido.
@@ -22,6 +26,7 @@ const crypto = require('crypto');
 
 const args = process.argv.slice(2);
 const APLICAR = args.includes('--aplicar');
+const SIN_HISTORICO = args.includes('--sin-historico');
 const RUTA = args.find((a) => !a.startsWith('--'));
 if (!RUTA) { console.error('Uso: node limpieza.js <serviceAccount.json> [--aplicar]'); process.exit(2); }
 
@@ -90,8 +95,27 @@ function seQueda(coleccion, d) {
   }
 }
 
+// Id del resumen en historico_ceremonias: igual que CeremoniaHistorica.idPara
+// en la app ("2026-12-11_n2"), con la fecha en hora de Colombia (UTC-5).
+async function ceremoniaGuardada(tok) {
+  const r = await fetch(`${BASE}/configuracion/evento`, { headers: { Authorization: `Bearer ${tok}` } });
+  if (!r.ok) return { id: null, guardada: false };
+  const f = (await r.json()).fields || {};
+  const ts = f.fechaCeremonia && f.fechaCeremonia.timestampValue;
+  const numero = f.numeroCeremonia && (f.numeroCeremonia.integerValue || f.numeroCeremonia.doubleValue);
+  if (!ts || !numero) return { id: null, guardada: false };
+  const col = new Date(new Date(ts).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+  const id = `${col}_n${parseInt(numero, 10)}`;
+  const h = await fetch(`${BASE}/historico_ceremonias/${id}`, { headers: { Authorization: `Bearer ${tok}` } });
+  return { id, guardada: h.ok };
+}
+
 (async () => {
   const tok = await token();
+  const hist = await ceremoniaGuardada(tok);
+  console.log(hist.guardada
+    ? `Histórico: la ceremonia ${hist.id} ya está guardada (correcto).`
+    : `Histórico: la ceremonia ${hist.id || '(sin fecha/número en Ajustes)'} NO está guardada.`);
   const colecciones = ['graduandos', 'graduandos_publico', 'cupos', 'invitados', 'invitados_documentos', 'validaciones', 'usos'];
   const borrables = [];
 
@@ -115,6 +139,12 @@ function seQueda(coleccion, d) {
   console.log('Lista guardada en lista-borrar.json');
 
   if (!APLICAR) { console.log('\nNo se borró nada. Repite con --aplicar para ejecutarlo.'); return; }
+  if (!hist.guardada && !SIN_HISTORICO) {
+    console.error('\nDETENIDO: guarda primero la ceremonia en la app (Histórico > "Guardar ceremonia actual") '
+      + 'para no perder sus números. Si de verdad no hace falta, repite con --sin-historico.');
+    process.exitCode = 1;
+    return;
+  }
 
   let ok = 0, fallos = 0;
   for (const b of borrables) {

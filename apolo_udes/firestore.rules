@@ -415,6 +415,25 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ------------------------------------------------------- historico_ceremonias
+    // Resumen con números de cada ceremonia ya hecha (sin datos personales),
+    // para ver con los años si los graduandos suben o bajan. Solo el
+    // administrador lo ve y lo edita. La limpieza entre ceremonias
+    // (deploy/limpieza.js) no toca esta colección.
+
+    match /historico_ceremonias/{ceremoniaId} {
+      allow get, list: if esAdmin();
+      allow delete: if esAdmin();
+      allow create, update: if esAdmin()
+        && ceremoniaId.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}_n[0-9]{1,2}$")
+        && request.resource.data.fecha is timestamp
+        && request.resource.data.numero is int
+        && request.resource.data.totalGraduandos is int
+        && request.resource.data.totalGraduandos >= 0
+        && request.resource.data.porFacultad is map
+        && request.resource.data.porPrograma is map;
+    }
+
     // ------------------------------------------------------------------ usuarios
 
     match /usuarios/{usuarioId} {
