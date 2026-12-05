@@ -3,59 +3,112 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mi código de acceso - UDES</title>
+  <title>Mi invitación · UDES</title>
+  <!-- Mismo diseño que la invitación del correo y la página de registro:
+       Pinyon Script (título), Cormorant Garamond (texto), Montserrat (etiquetas). -->
+  <link href="https://fonts.googleapis.com/css2?family=Pinyon+Script&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Montserrat:wght@500;600&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; min-height: 100vh; display: flex; flex-direction: column; }
-    .header { background: linear-gradient(135deg, #0F2347 0%, #1A3A6B 60%, #1E4D8C 100%); padding: 24px 20px; text-align: center; }
-    .header h1 { color: #fff; font-size: 22px; font-weight: 800; }
-    .header p { color: #B8CCE8; font-size: 13px; margin-top: 4px; }
-    .banner { background: linear-gradient(90deg, #C9A84C, #F0D060, #C9A84C); padding: 10px; text-align: center; font-size: 12px; font-weight: 700; color: #3D2B00; letter-spacing: 2px; }
-    .container { max-width: 440px; margin: 24px auto; padding: 0 16px; flex: 1; width: 100%; }
-    .card { background: #fff; border-radius: 16px; padding: 28px; box-shadow: 0 4px 24px rgba(0,0,0,0.08); text-align: center; }
-    .spinner { width: 32px; height: 32px; border: 3px solid #e2e8f0; border-top-color: #1A3A6B; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 20px auto 12px; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .nombre { color: #0F2347; font-size: 22px; font-weight: 800; margin: 6px 0 2px; }
-    .sub { color: #718096; font-size: 13px; }
-    #qr { display: inline-block; padding: 14px; background: #fff; border: 2px solid #1A3A6B; border-radius: 12px; margin: 22px 0 12px; }
-    .codigo { font-family: Consolas, monospace; color: #0F2347; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
-    .aviso { border-radius: 8px; padding: 12px 14px; margin-top: 18px; font-size: 13px; }
-    .aviso.ok { background: #F0FFF4; border: 1px solid #9AE6B4; color: #276749; }
-    .aviso.pendiente { background: #FFF8E1; border: 1px solid #F0D060; color: #7B5800; }
-    .aviso.error { background: #FFF5F5; border: 1px solid #FEB2B2; color: #9B2C2C; }
-    .aviso a { color: inherit; font-weight: 700; }
-    /* Datos de la ceremonia tomados de configuracion/evento: solo se pinta
-       la fila si hay dato configurado, para no mostrar huecos vacíos. */
-    .evento { background: #f8f9fb; border-radius: 10px; padding: 14px 16px; margin-top: 16px; text-align: left; }
-    .evento-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; color: #2d3748; font-size: 14px; }
-    .evento-row:last-child { margin-bottom: 0; }
-    .evento-row span { word-break: break-word; }
-    /* Descargar la invitación como imagen: para guardarla en el celular y
-       mostrarla en la entrada sin internet, o reenviarla por WhatsApp. */
-    .boton-descargar { display: block; width: 100%; margin-top: 18px; padding: 12px; border: 0; border-radius: 10px; background: #1A3A6B; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
-    .boton-descargar:focus-visible { outline: 3px solid #C9A84C; outline-offset: 2px; }
-    .footer { text-align: center; padding: 24px; color: #718096; font-size: 12px; }
+    :root{
+      --azul:#004899; --marino:#1b3463;
+      --dorado:#b8975a; --dorado-claro:#e2d6b8; --dorado-texto:#7a5f2f; --dorado-hondo:#a6833f;
+      --crema:#fbf8f1; --fondo:#dfe3ea; --texto-suave:#6b6b6b; --error:#b42318;
+      --serif:'Cormorant Garamond',Georgia,serif;
+      --sans:Montserrat,Arial,sans-serif;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--fondo);font-family:var(--serif);color:#2a2a2a;min-height:100vh}
+
+    /* Marco azul con filete dorado y tarjeta crema, como el correo. */
+    .contenedor{max-width:520px;margin:20px auto 0;padding:0 12px}
+    .marco{background:var(--marino);border-top:3px solid var(--dorado);border-bottom:3px solid var(--dorado);padding:12px}
+    .tarjeta{position:relative;background:var(--crema);border:1px solid var(--dorado);padding:44px 26px 34px;text-align:center}
+    .esq{position:absolute;width:52px;height:52px;pointer-events:none}
+    .esq.si{top:6px;left:6px}.esq.sd{top:6px;right:6px;transform:scaleX(-1)}
+    .esq.ii{bottom:6px;left:6px;transform:scaleY(-1)}.esq.id{bottom:6px;right:6px;transform:scale(-1,-1)}
+
+    .cinta{display:inline-block;background:#c2a05a;
+      background-image:linear-gradient(100deg,#9c7a3c 0%,#e3c983 35%,#b8954f 60%,#ecd497 80%,#a8853f 100%);
+      font-family:var(--sans);font-size:10px;letter-spacing:4px;font-weight:600;color:#2c2210;padding:6px 18px}
+    .titulo{font-family:'Pinyon Script',cursive;font-weight:400;font-size:42px;line-height:1.15;color:var(--marino);margin-top:10px}
+    .titulo span{color:var(--dorado-hondo)}
+    .para{font-style:italic;font-size:16px;color:var(--texto-suave);margin-top:18px}
+    .nombre{font-size:30px;font-weight:500;color:var(--marino);margin-top:2px;overflow-wrap:anywhere}
+    .detalle{font-family:var(--sans);font-size:12px;color:#5d5d5d;margin-top:6px}
+
+    .separador{display:flex;align-items:center;justify-content:center;gap:12px;margin:20px 0}
+    .separador::before,.separador::after{content:"";flex:0 1 96px;height:1px;background:#d3bf93}
+
+    .datos{display:grid;grid-template-columns:repeat(3,1fr);margin-top:4px}
+    .datos div{padding:2px 6px}
+    .datos div+div{border-left:1px solid var(--dorado-claro)}
+    .etiqueta{display:block;font-family:var(--sans);font-size:10px;letter-spacing:1.5px;font-weight:600;color:var(--dorado-texto);text-transform:uppercase}
+    .valor{display:block;font-size:19px;color:var(--marino);margin-top:2px}
+    .valor small{display:block;font-style:italic;font-size:14px;color:var(--texto-suave)}
+    .lugar{margin-top:16px}
+
+    /* QR dentro de un doble filete dorado. */
+    .marco-qr{display:inline-block;border:1px solid var(--dorado-claro);padding:5px;margin-top:24px;background:#fff}
+    #qr{border:2px solid var(--dorado);padding:14px;background:#fff;line-height:0}
+    #qr img,#qr canvas{width:220px;height:220px;image-rendering:pixelated}
+    .codigo{font-family:Consolas,monospace;font-size:12px;font-weight:700;color:var(--marino);margin-top:12px;overflow-wrap:anywhere}
+    .indicacion{font-style:italic;font-size:15px;color:var(--texto-suave);line-height:1.5;margin-top:14px}
+
+    .aviso{font-family:var(--sans);font-size:12px;line-height:1.5;border-radius:4px;padding:10px 12px;margin-top:18px}
+    .aviso.ok{background:#eef6f0;border:1px solid #a9d3b5;color:#25603a}
+    .aviso.pendiente{background:#fbf3df;border:1px solid var(--dorado-claro);color:var(--dorado-texto)}
+    .aviso.error{background:#fdeeee;border:1px solid #f1b8b8;color:var(--error)}
+    .aviso a{color:inherit;font-weight:600}
+
+    .boton{display:block;width:100%;margin-top:22px;background:var(--azul);color:#fff;border:0;border-radius:4px;padding:14px;
+      font-family:var(--sans);font-size:12px;font-weight:600;letter-spacing:2px;text-transform:uppercase;cursor:pointer}
+    .boton:hover{background:#003a7d}
+    .boton:focus-visible{outline:2px solid var(--dorado);outline-offset:3px}
+
+    .spinner{width:30px;height:30px;border:3px solid var(--dorado-claro);border-top-color:var(--azul);border-radius:50%;animation:spin .8s linear infinite;margin:10px auto}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .error-titulo{font-size:26px;font-weight:500;color:var(--error);margin-top:14px}
+
+    .pie{max-width:520px;margin:0 auto;padding:20px 16px 28px;text-align:center}
+    .pie img{width:100%;max-width:330px;height:auto;display:block;margin:0 auto}
+    .pie p{font-family:var(--sans);font-size:11px;color:#4f5866;margin-top:10px;line-height:1.6}
   </style>
 </head>
 <body>
 
-<div class="header">
-  <h1>🎓 Apolo UDES</h1>
-  <p>Ceremonia de Graduación</p>
-</div>
-<div class="banner">✦ MI CÓDIGO DE ACCESO ✦</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="esquina" viewBox="0 0 64 64">
+      <g fill="none" stroke="#b8975a" stroke-width="1">
+        <path d="M2 62V2h60"/><path d="M8 62V8h54"/><path d="M14 40V14h26"/><path d="M8 8l12 12"/>
+      </g>
+    </symbol>
+    <symbol id="birrete" viewBox="0 0 34 26">
+      <path d="M9 11.5v6.2c0 2.3 3.6 4.1 8 4.1s8-1.8 8-4.1v-6.2L17 15z" fill="#a6833f"/>
+      <polygon points="17,3 33,9.5 17,16 1,9.5" fill="#c2a05a" stroke="#8f6f33" stroke-width="0.6"/>
+      <circle cx="17" cy="9.5" r="1.1" fill="#8f6f33"/>
+      <path d="M17 9.5 L27.5 13.2 V20" fill="none" stroke="#8f6f33" stroke-width="0.9"/>
+      <path d="M26.3 20h2.4l-0.5 3.6h-1.4z" fill="#8f6f33"/>
+    </symbol>
+  </defs>
+</svg>
 
-<div class="container">
-  <div class="card" id="card">
-    <div class="spinner"></div>
-    <p class="sub">Cargando tu invitación...</p>
+<div class="contenedor">
+  <div class="marco">
+    <main class="tarjeta">
+      <svg class="esq si"><use href="#esquina"/></svg><svg class="esq sd"><use href="#esquina"/></svg>
+      <svg class="esq ii"><use href="#esquina"/></svg><svg class="esq id"><use href="#esquina"/></svg>
+      <div id="card">
+        <div class="spinner" role="status" aria-label="Cargando"></div>
+        <p class="para">Cargando su invitación…</p>
+      </div>
+    </main>
   </div>
 </div>
 
-<div class="footer">
-  Presenta este código en la entrada. Sube el brillo de la pantalla para leerlo más rápido.<br>
-  Universidad de Santander – UDES
-</div>
+<footer class="pie">
+  <img src="assets/logos-udes-azul.png" alt="Universidad de Santander · Acreditación Alta Calidad · EQUAA">
+  <p>Presente este código en la entrada. Suba el brillo de la pantalla para leerlo más rápido.<br>Vigilada Mineducación · SNIES 2832 · Bucaramanga, Santander</p>
+</footer>
 
 <!-- Librería para dibujar el QR en el propio navegador: el código nunca se
      envía a un servicio externo (a diferencia de ImgBB, V-09). -->
@@ -108,17 +161,16 @@
 
   function mostrarError(titulo, texto) {
     card.replaceChildren(
-      el('div', null, '❌'),
-      el('p', 'nombre', titulo),
-      el('p', 'sub', texto),
+      el('span', 'cinta', 'INVITACIÓN'),
+      el('p', 'error-titulo', titulo),
+      el('p', 'indicacion', texto),
     );
   }
 
-  // Datos de la ceremonia (fecha, hora y lugar) desde configuracion/evento,
-  // que las reglas permiten leer sin iniciar sesión. Si el administrador aún
-  // no lo configura o la lectura falla, la tarjeta se arma igual sin ese
-  // bloque: el código de acceso no depende de estos datos.
-  async function eventoDeLaCeremonia(inv) {
+  // Datos de la ceremonia desde configuracion/evento, que las reglas dejan
+  // leer sin iniciar sesión. Si falta algo, esa casilla no se muestra: el
+  // código de acceso no depende de estos datos.
+  async function datosDeLaCeremonia(inv) {
     let conf = {};
     try {
       const snap = await getDoc(doc(db, 'configuracion', 'evento'));
@@ -126,10 +178,8 @@
     } catch (e) {
       console.warn('No se pudo cargar la configuración del evento', e);
     }
-
-    // La hora depende de la facultad: en directivos viene en su propio
-    // registro y en invitados hay que buscarla en el espejo público del
-    // graduando que los invitó.
+    // La hora depende de la facultad: en directivos viene en su registro y
+    // en invitados se busca en el espejo público del graduando.
     let facultad = inv.facultad || '';
     if (!facultad && inv.graduandoId) {
       try {
@@ -139,132 +189,286 @@
         console.warn('No se pudo cargar la facultad del graduando', e);
       }
     }
-
-    const filas = [];
     const ts = conf.fechaCeremonia;
-    const fecha = ts && typeof ts.toDate === 'function' ? ts.toDate() : null;
-    if (fecha) {
-      filas.push(['📅', fecha.toLocaleDateString('es-CO',
-        { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })]);
-    }
+    const f = ts && typeof ts.toDate === 'function' ? ts.toDate() : null;
     const hora = (conf.horasPorFacultad || {})[facultad];
-    if (hora) filas.push(['🕐', horaLegible(hora)]);
-    if (conf.lugar) {
-      filas.push(['📍', conf.lugar +
-        (conf.direccion ? ', ' + conf.direccion : '') +
-        (conf.ciudad ? ' · ' + conf.ciudad : '')]);
-    }
-    if (!filas.length) return null;
+    return {
+      ceremonia: Number.isInteger(conf.numeroCeremonia) ? 'N.º ' + conf.numeroCeremonia : '',
+      fecha: f ? f.toLocaleDateString('es-CO', { day: 'numeric', month: 'long' }) : '',
+      dia: f ? f.toLocaleDateString('es-CO', { weekday: 'long' }) : '',
+      hora: hora ? horaLegible(hora) : '',
+      lugar: conf.lugar ? conf.lugar + (conf.ciudad ? ' · ' + conf.ciudad : '') : '',
+    };
+  }
 
-    // Todo con textContent: nada escrito por el administrador se interpreta
-    // como HTML.
-    const caja = el('div', 'evento');
-    for (const fila of filas) {
-      const r = el('div', 'evento-row');
-      r.append(fila[0] + ' ');
-      r.append(el('span', null, fila[1]));
-      caja.append(r);
+  // Fila Ceremonia / Fecha / Hora y, debajo, Lugar: solo lo que tenga dato.
+  function bloqueDatos(d) {
+    const frag = document.createDocumentFragment();
+    const celdas = [['Ceremonia', d.ceremonia], ['Fecha', d.fecha, d.dia], ['Hora', d.hora]]
+      .filter((c) => c[1]);
+    if (celdas.length) {
+      const fila = el('div', 'datos');
+      fila.style.gridTemplateColumns = `repeat(${celdas.length},1fr)`;
+      for (const [t, v, extra] of celdas) {
+        const c = el('div');
+        c.append(el('span', 'etiqueta', t));
+        const val = el('span', 'valor', v);
+        if (extra) val.append(el('small', null, extra));
+        c.append(val);
+        fila.append(c);
+      }
+      frag.append(fila);
     }
-    return caja;
+    if (d.lugar) {
+      const l = el('div', 'lugar');
+      l.append(el('span', 'etiqueta', 'Lugar'), el('span', 'valor', d.lugar));
+      frag.append(l);
+    }
+    return frag;
   }
 
   async function cargar() {
-    if (!id) return mostrarError('Enlace inválido', 'Verifica el enlace del correo.');
+    if (!id) return mostrarError('Enlace inválido', 'Verifique el enlace que recibió.');
 
     let snap;
     try {
       snap = await getDoc(doc(db, esDirectivo ? 'directivos' : 'invitados', id));
     } catch (e) {
       console.error(e);
-      return mostrarError('No se pudo cargar', 'Revisa tu conexión e inténtalo de nuevo.');
+      return mostrarError('No se pudo cargar', 'Revise su conexión e inténtelo de nuevo.');
     }
     if (!snap.exists()) return mostrarError('Enlace inválido', 'Esta invitación no existe.');
 
     const inv = snap.data();
 
     if (inv.estado === 'anulado') {
-      return mostrarError('Invitación anulada', 'Esta invitación ya no es válida. Comunícate con la universidad.');
+      return mostrarError('Invitación anulada', 'Esta invitación ya no es válida. Comuníquese con la universidad.');
     }
     if (!inv.codigoQr) {
-      return mostrarError('Aún no está lista', 'Tu código se está generando. Vuelve a abrir este enlace en unos minutos.');
+      return mostrarError('Aún no está lista', 'Su código se está generando. Vuelva a abrir este enlace en unos minutos.');
     }
 
     const qr = el('div');
     qr.id = 'qr';
     new QRCode(qr, {
       text: inv.codigoQr,
-      width: 240,
-      height: 240,
-      colorDark: '#0F2347',
+      width: 440,
+      height: 440,
+      colorDark: '#1b3463',
       colorLight: '#ffffff',
       correctLevel: QRCode.CorrectLevel.M,
     });
+    const marcoQr = el('div', 'marco-qr');
+    marcoQr.append(qr);
 
     let aviso;
     if (inv.confirmacion === 'confirmado') {
-      aviso = el('div', 'aviso ok', '✅ Asistencia confirmada. Este código es válido para 1 persona.');
+      aviso = el('div', 'aviso ok', 'Asistencia confirmada. Este código es válido para una persona.');
     } else if (inv.confirmacion === 'rechazado') {
-      aviso = el('div', 'aviso error', 'Registraste que no asistirás, así que este código no dará acceso.');
+      aviso = el('div', 'aviso error', 'Usted indicó que no asistirá, así que este código no dará acceso.');
     } else {
       aviso = el('div', 'aviso pendiente');
-      aviso.append('⚠️ Aún no has confirmado tu asistencia. El código solo es válido si confirmas: ');
+      aviso.append('Aún no ha confirmado su asistencia: ');
       const a = el('a', null, 'confirmar ahora');
       a.href = (esDirectivo ? 'directivos.html' : 'confirmar.html') +
         '?id=' + encodeURIComponent(id) + '&r=si';
       aviso.append(a);
     }
 
-    // La ceremonia se muestra debajo del aviso, solo si hay algo que decir.
-    const evento = await eventoDeLaCeremonia(inv);
-
+    const datos = await datosDeLaCeremonia(inv);
     const nombre = (esDirectivo ? inv.nombre : inv.nombreInvitado) || '';
-    const detalle = esDirectivo ? (inv.cargo || '') : 'Invitado de ' + (inv.graduandoNombre || '');
-    const descargar = el('button', 'boton-descargar', 'Descargar invitación (imagen)');
+    const detalle = esDirectivo ? (inv.cargo || '') : 'en nombre de ' + (inv.graduandoNombre || '');
+
+    const titulo = el('h1', 'titulo', 'Ceremonia de ');
+    titulo.append(el('span', null, 'Graduación'));
+    const sep = el('div', 'separador');
+    sep.innerHTML = '<svg width="34" height="26" aria-hidden="true"><use href="#birrete"/></svg>'; // fijo, sin datos
+
+    const descargar = el('button', 'boton', 'Descargar invitación');
     descargar.type = 'button';
-    descargar.addEventListener('click', () => descargarImagen(qr, nombre, detalle, inv.codigoQr));
+    descargar.addEventListener('click', () =>
+      descargarImagen(qr, { nombre, detalle, codigo: inv.codigoQr, datos }));
 
     card.replaceChildren(
-      el('p', 'sub', 'Invitación para'),
-      el('p', 'nombre', (esDirectivo ? inv.nombre : inv.nombreInvitado) || ''),
-      el('p', 'sub', esDirectivo ? (inv.cargo || '') : 'Invitado de ' + (inv.graduandoNombre || '')),
-      qr,
+      el('span', 'cinta', 'INVITACIÓN'),
+      titulo,
+      el('p', 'para', esDirectivo ? 'Invitación especial para' : 'Invitación personal para'),
+      el('p', 'nombre', nombre),
+      el('p', 'detalle', detalle),
+      sep,
+      bloqueDatos(datos),
+      marcoQr,
       el('p', 'codigo', inv.codigoQr),
+      el('p', 'indicacion', 'Presente este código al ingresar, impreso o desde su celular. Es personal y válido para una sola entrada.'),
       aviso,
-      ...(evento ? [evento] : []),
       descargar,
     );
   }
 
-  // Arma un PNG con el nombre, el QR y el código, y lo descarga. Todo se
-  // dibuja aquí mismo (canvas): nada sale del celular.
-  function descargarImagen(qr, nombre, detalle, codigo) {
+  // ── Invitación descargable (PNG) ──────────────────────────────────────
+  // Se dibuja aquí mismo con el MISMO diseño de la página y del correo: marco
+  // azul con filete dorado, tarjeta crema, esquinas, cinta y título
+  // caligráfico. Nada sale del celular.
+  function cargarImagen(src) {
+    return new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  }
+
+  function esquina(g, x, y, sx, sy, k) {
+    g.save();
+    g.translate(x, y); g.scale(sx * k, sy * k);
+    g.strokeStyle = '#b8975a'; g.lineWidth = 1 / k * 1.6;
+    g.beginPath();
+    g.moveTo(2, 62); g.lineTo(2, 2); g.lineTo(62, 2);
+    g.moveTo(8, 62); g.lineTo(8, 8); g.lineTo(62, 8);
+    g.moveTo(14, 40); g.lineTo(14, 14); g.lineTo(40, 14);
+    g.moveTo(8, 8); g.lineTo(20, 20);
+    g.stroke();
+    g.restore();
+  }
+
+  function birrete(g, cx, cy, k) {
+    g.save();
+    g.translate(cx - 17 * k, cy - 13 * k); g.scale(k, k);
+    g.fillStyle = '#a6833f';
+    g.fill(new Path2D('M9 11.5v6.2c0 2.3 3.6 4.1 8 4.1s8-1.8 8-4.1v-6.2L17 15z'));
+    const tapa = new Path2D('M17 3 L33 9.5 L17 16 L1 9.5 Z');
+    g.fillStyle = '#c2a05a'; g.fill(tapa);
+    g.strokeStyle = '#8f6f33'; g.lineWidth = 0.6; g.stroke(tapa);
+    g.lineWidth = 0.9; g.stroke(new Path2D('M17 9.5 L27.5 13.2 V20'));
+    g.fillStyle = '#8f6f33'; g.fill(new Path2D('M26.3 20h2.4l-0.5 3.6h-1.4z'));
+    g.restore();
+  }
+
+  async function descargarImagen(qr, { nombre, detalle, codigo, datos }) {
     const origen = qr.querySelector('canvas') || qr.querySelector('img');
     if (!origen) return;
-    const W = 720, H = 1000;
+    // Que las letras del diseño estén cargadas antes de dibujar.
+    try {
+      await Promise.all([
+        document.fonts.load('64px "Pinyon Script"'),
+        document.fonts.load('500 40px "Cormorant Garamond"'),
+        document.fonts.load('italic 24px "Cormorant Garamond"'),
+        document.fonts.load('600 18px Montserrat'),
+      ]);
+    } catch (e) { /* si no cargan, se usa la letra del sistema */ }
+    const logos = await cargarImagen('assets/logos-udes-azul.png');
+
+    const W = 1080, H = 1800, M = 30;           // lienzo y marco azul
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#0F2347'; g.fillRect(0, 0, W, 150);
-    g.fillStyle = '#C9A84C'; g.fillRect(0, 150, W, 8);
+    const SERIF = '"Cormorant Garamond", Georgia, serif';
+    const SANS = 'Montserrat, Arial, sans-serif';
+    const centro = W / 2;
+
+    // Marco azul con filetes dorados y tarjeta crema
+    g.fillStyle = '#1b3463'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#b8975a'; g.fillRect(0, 0, W, 8); g.fillRect(0, H - 8, W, 8);
+    const tx = M, ty = M + 8, tw = W - 2 * M, th = H - 2 * M - 16;
+    g.fillStyle = '#fbf8f1'; g.fillRect(tx, ty, tw, th);
+    g.strokeStyle = '#b8975a'; g.lineWidth = 2; g.strokeRect(tx + 1, ty + 1, tw - 2, th - 2);
+    const k = 1.6, e = 12;
+    esquina(g, tx + e, ty + e, 1, 1, k);
+    esquina(g, tx + tw - e, ty + e, -1, 1, k);
+    esquina(g, tx + e, ty + th - e, 1, -1, k);
+    esquina(g, tx + tw - e, ty + th - e, -1, -1, k);
+
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    let y = ty + 120;
+
+    // Cinta dorada "INVITACIÓN"
+    g.font = `600 20px ${SANS}`;
+    if ('letterSpacing' in g) g.letterSpacing = '8px';
+    const cintaTxt = 'INVITACIÓN';
+    const cw = g.measureText(cintaTxt).width + 70, ch = 50;
+    const grad = g.createLinearGradient(centro - cw / 2, 0, centro + cw / 2, 0);
+    [[0, '#9c7a3c'], [0.35, '#e3c983'], [0.6, '#b8954f'], [0.8, '#ecd497'], [1, '#a8853f']]
+      .forEach(([o, col]) => grad.addColorStop(o, col));
+    g.fillStyle = grad; g.fillRect(centro - cw / 2, y - ch / 2 - 8, cw, ch);
+    g.fillStyle = '#2c2210'; g.fillText(cintaTxt, centro + 4, y + 6);
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+
+    // Título caligráfico en dos colores
+    y += 130;
+    g.font = `92px "Pinyon Script", cursive`;
+    const t1 = 'Ceremonia de ', t2 = 'Graduación';
+    const w1 = g.measureText(t1).width, w2 = g.measureText(t2).width;
+    g.textAlign = 'left';
+    g.fillStyle = '#1b3463'; g.fillText(t1, centro - (w1 + w2) / 2, y);
+    g.fillStyle = '#a6833f'; g.fillText(t2, centro - (w1 + w2) / 2 + w1, y);
     g.textAlign = 'center';
-    g.fillStyle = '#ffffff'; g.font = '800 34px Segoe UI, Arial, sans-serif';
-    g.fillText('UNIVERSIDAD DE SANTANDER', W / 2, 70);
-    g.fillStyle = '#B8CCE8'; g.font = '24px Segoe UI, Arial, sans-serif';
-    g.fillText('Ceremonia de grado · Código de acceso', W / 2, 112);
-    g.fillStyle = '#718096'; g.font = '24px Segoe UI, Arial, sans-serif';
-    g.fillText('Invitación para', W / 2, 220);
-    g.fillStyle = '#0F2347'; g.font = '800 38px Segoe UI, Arial, sans-serif';
-    g.fillText(nombre, W / 2, 270, W - 60);
-    g.fillStyle = '#4a5568'; g.font = '24px Segoe UI, Arial, sans-serif';
-    g.fillText(detalle, W / 2, 310, W - 60);
-    const lado = 440;
+
+    // Para quién
+    y += 90;
+    g.fillStyle = '#6b6b6b'; g.font = `italic 32px ${SERIF}`;
+    g.fillText('Invitación personal para', centro, y);
+    y += 70;
+    g.fillStyle = '#1b3463'; g.font = `500 62px ${SERIF}`;
+    g.fillText(nombre, centro, y, tw - 120);
+    y += 48;
+    g.fillStyle = '#5d5d5d'; g.font = `500 24px ${SANS}`;
+    g.fillText(detalle, centro, y, tw - 120);
+
+    // Separador con birrete
+    y += 60;
+    g.strokeStyle = '#d3bf93'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(centro - 200, y); g.lineTo(centro - 50, y);
+    g.moveTo(centro + 50, y); g.lineTo(centro + 200, y); g.stroke();
+    birrete(g, centro, y, 2.2);
+
+    // Ceremonia / Fecha / Hora y Lugar
+    const celdas = [['CEREMONIA', datos.ceremonia], ['FECHA', datos.fecha, datos.dia], ['HORA', datos.hora]]
+      .filter((x) => x[1]);
+    if (celdas.length) {
+      y += 80;
+      const ancho = Math.min(300, (tw - 120) / celdas.length);
+      const x0 = centro - (ancho * celdas.length) / 2;
+      celdas.forEach(([t, v, extra], i) => {
+        const cx = x0 + ancho * i + ancho / 2;
+        if (i > 0) {
+          g.strokeStyle = '#e2d6b8'; g.lineWidth = 2;
+          g.beginPath(); g.moveTo(x0 + ancho * i, y - 30); g.lineTo(x0 + ancho * i, y + 60); g.stroke();
+        }
+        g.fillStyle = '#7a5f2f'; g.font = `600 20px ${SANS}`;
+        g.fillText(t, cx, y);
+        g.fillStyle = '#1b3463'; g.font = `500 38px ${SERIF}`;
+        g.fillText(v, cx, y + 46, ancho - 20);
+        if (extra) { g.fillStyle = '#6b6b6b'; g.font = `italic 26px ${SERIF}`; g.fillText(extra, cx, y + 80, ancho - 20); }
+      });
+      y += 90;
+    }
+    if (datos.lugar) {
+      y += 50;
+      g.fillStyle = '#7a5f2f'; g.font = `600 20px ${SANS}`; g.fillText('LUGAR', centro, y);
+      g.fillStyle = '#1b3463'; g.font = `500 36px ${SERIF}`; g.fillText(datos.lugar, centro, y + 44, tw - 140);
+      y += 44;
+    }
+
+    // QR con doble filete dorado
+    const lado = 440, pad = 26;
+    y += 50;
+    const qx = centro - lado / 2 - pad, qy = y;
+    g.fillStyle = '#ffffff'; g.fillRect(qx - 12, qy - 12, lado + 2 * pad + 24, lado + 2 * pad + 24);
+    g.strokeStyle = '#e2d6b8'; g.lineWidth = 2; g.strokeRect(qx - 12, qy - 12, lado + 2 * pad + 24, lado + 2 * pad + 24);
+    g.strokeStyle = '#b8975a'; g.lineWidth = 4; g.strokeRect(qx, qy, lado + 2 * pad, lado + 2 * pad);
     g.imageSmoothingEnabled = false;
-    g.drawImage(origen, (W - lado) / 2, 350, lado, lado);
-    g.fillStyle = '#0F2347'; g.font = '700 22px Consolas, monospace';
-    g.fillText(codigo, W / 2, 840, W - 60);
-    g.fillStyle = '#718096'; g.font = '22px Segoe UI, Arial, sans-serif';
-    g.fillText('Válido para una sola entrada. Presente también su documento.', W / 2, 900, W - 60);
+    g.drawImage(origen, qx + pad, qy + pad, lado, lado);
+    y = qy + lado + 2 * pad + 60;
+
+    g.fillStyle = '#1b3463'; g.font = `700 26px Consolas, "Courier New", monospace`;
+    g.fillText(codigo, centro, y, tw - 120);
+    y += 50;
+    g.fillStyle = '#6b6b6b'; g.font = `italic 28px ${SERIF}`;
+    g.fillText('Presente este código al ingresar, impreso o desde su celular.', centro, y, tw - 120);
+    g.fillText('Es personal y válido para una sola entrada.', centro, y + 36, tw - 120);
+
+    // Logos institucionales al pie
+    if (logos) {
+      const lw = 620, lh = lw * logos.height / logos.width;
+      g.imageSmoothingEnabled = true;
+      g.drawImage(logos, centro - lw / 2, ty + th - lh - 70, lw, lh);
+    }
+
     const a = document.createElement('a');
     a.href = c.toDataURL('image/png');
     a.download = 'invitacion-udes.png';
