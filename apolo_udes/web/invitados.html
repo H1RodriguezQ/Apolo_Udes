@@ -134,6 +134,7 @@
     .pie{max-width:560px;margin:8px auto 0;padding:10px 16px 34px;text-align:center}
     .pie img{width:100%;max-width:420px;height:auto;display:block;margin:0 auto}
     .pie p{font-family:var(--sans);font-size:10px;letter-spacing:.5px;color:#76808f;margin-top:12px}
+    .pie a{color:inherit}
 
     @media (max-width:520px){
       .tarjeta{padding:34px 20px 26px}
@@ -237,9 +238,9 @@
 
       <label class="autorizacion" for="autoriza">
         <input type="checkbox" id="autoriza">
-        <span>Autorizo a la Universidad de Santander a tratar los datos personales aquí registrados para gestionar la asistencia a la ceremonia de grado, conforme a su Política de Tratamiento de Datos.</span>
+        <span>Autorizo a la Universidad de Santander a tratar los datos personales aquí registrados para gestionar la asistencia a la ceremonia de grado, y declaro que cada invitado me autorizó a entregar los suyos. Leí el <a href="privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a>.</span>
       </label>
-      <p class="detalle-datos">Se solicitan nombre, correo y documento únicamente para enviar la invitación y validar el ingreso. Los datos se eliminan al terminar la ceremonia (Ley 1581 de 2012).</p>
+      <p class="detalle-datos">Se piden nombre, documento y correo o celular, únicamente para enviar la invitación y validar el ingreso. Se eliminan al terminar la ceremonia (Ley 1581 de 2012). Para consultarlos, corregirlos o borrarlos: <a href="mailto:habeasdata@udes.edu.co">habeasdata@udes.edu.co</a>.</p>
 
       <button class="boton" type="submit" id="btn-enviar" disabled>Registrar invitados</button>
     </form>
@@ -290,7 +291,7 @@
   <!-- Tira de los tres logos oficiales (UDES + MEN + EQUAA). El archivo vive
        en assets/ junto a esta página y se publica con el hosting. -->
   <img src="assets/logos-udes-azul.png" alt="Universidad de Santander · Acreditación Alta Calidad · EQUAA">
-  <p>Vigilada Mineducación · SNIES 2832 · Bucaramanga, Santander</p>
+  <p>Vigilada Mineducación · SNIES 2832 · Bucaramanga, Santander<br><a href="privacidad.html">Aviso de privacidad</a></p>
 </footer>
 
 <script type="module">
@@ -604,6 +605,11 @@
   // mensaje claro antes de enviar. Los patrones son los de
   // lib/core/validators/validadores_graduando.dart y de firestore.rules: si
   // cambia uno, cambian los tres (capa 1 aquí, capa 2 en las reglas).
+  // Versión del aviso de privacidad (web/privacidad.html) que se acepta aquí.
+  // Queda guardada con cada invitado como prueba de la autorización: si cambia
+  // el texto del aviso, cambia esta fecha en las dos páginas.
+  const VERSION_AVISO = '2026-12';
+
   // Celular colombiano: 10 dígitos que empiezan por 3 (igual que firestore.rules).
   const RE_CELULAR = /^3\d{9}$/;
   const RE_CORREO = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
@@ -751,6 +757,8 @@
       estado: 'pendiente',
       fechaRegistro: serverTimestamp(),
       cupo: numero,
+      autorizacionFecha: serverTimestamp(),
+      autorizacionVersion: VERSION_AVISO,
     });
     lote.set(cupoRef, {
       graduandoId: graduandoId,

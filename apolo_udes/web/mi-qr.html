@@ -71,6 +71,7 @@
     .pie{max-width:520px;margin:0 auto;padding:20px 16px 28px;text-align:center}
     .pie img{width:100%;max-width:330px;height:auto;display:block;margin:0 auto}
     .pie p{font-family:var(--sans);font-size:11px;color:#4f5866;margin-top:10px;line-height:1.6}
+    .pie a{color:inherit}
   </style>
 </head>
 <body>
@@ -107,7 +108,7 @@
 
 <footer class="pie">
   <img src="assets/logos-udes-azul.png" alt="Universidad de Santander · Acreditación Alta Calidad · EQUAA">
-  <p>Presente este código en la entrada. Suba el brillo de la pantalla para leerlo más rápido.<br>Vigilada Mineducación · SNIES 2832 · Bucaramanga, Santander</p>
+  <p>Presente este código en la entrada. Suba el brillo de la pantalla para leerlo más rápido.<br>Vigilada Mineducación · SNIES 2832 · Bucaramanga, Santander<br><a href="privacidad.html">Aviso de privacidad</a></p>
 </footer>
 
 <!-- Librería para dibujar el QR en el propio navegador: el código nunca se
@@ -266,12 +267,18 @@
       aviso = el('div', 'aviso ok', 'Asistencia confirmada. Este código es válido para una persona.');
     } else if (inv.confirmacion === 'rechazado') {
       aviso = el('div', 'aviso error', 'Usted indicó que no asistirá, así que este código no dará acceso.');
+    } else if (!esDirectivo) {
+      // Registrarse ya cuenta como confirmación: el código sirve sin hacer
+      // nada más. Solo se le pide avisar si no puede ir.
+      aviso = el('div', 'aviso ok', 'Su código ya está activo y es válido para una persona. ');
+      const a = el('a', null, '¿No podrá ir? Avísenos');
+      a.href = 'confirmar.html?id=' + encodeURIComponent(id) + '&r=no';
+      aviso.append(a);
     } else {
       aviso = el('div', 'aviso pendiente');
       aviso.append('Aún no ha confirmado su asistencia: ');
       const a = el('a', null, 'confirmar ahora');
-      a.href = (esDirectivo ? 'directivos.html' : 'confirmar.html') +
-        '?id=' + encodeURIComponent(id) + '&r=si';
+      a.href = 'directivos.html?id=' + encodeURIComponent(id) + '&r=si';
       aviso.append(a);
     }
 

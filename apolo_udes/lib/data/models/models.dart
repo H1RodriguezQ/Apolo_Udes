@@ -127,7 +127,7 @@ class Graduando {
     this.correoRegistro,
   });
 
-  String get nombreCompleto => '$nombres $apellidos';
+  String get nombreCompleto => '$nombres $apellidos'.trim();
 
   Graduando copyWith({
     String? id, String? codigoEstudiantil, String? documento,
@@ -246,6 +246,9 @@ class CampanaNotificacion {
   final double tasaEntrega;
   final int totalDestinatarios;
 
+  /// Personas a las que el servidor no les pudo mandar el correo.
+  final int omitidos;
+
   // Copia exacta de los campos que la petición de correo tiene en Firestore.
   // Se conservan para poder REINTENTAR una solicitud fallida: las reglas no
   // dejan editar `solicitudes_correo` (solo el servidor avanza su estado),
@@ -259,7 +262,7 @@ class CampanaNotificacion {
   CampanaNotificacion({
     required this.id, required this.titulo, required this.descripcion,
     required this.estado, this.fechaEnvio, required this.tasaEntrega,
-    required this.totalDestinatarios,
+    required this.totalDestinatarios, this.omitidos = 0,
     this.tipo = 'campana', this.destinatarios = 'todos', this.mensaje = '',
     this.invitadoId, this.correoOpcional,
   });

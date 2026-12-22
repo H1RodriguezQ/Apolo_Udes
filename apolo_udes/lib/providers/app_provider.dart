@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -10,6 +10,7 @@ import '../data/models/models.dart';
 import '../data/services/database_service.dart';
 import '../data/services/firestore_service.dart';
 import '../data/services/auth_service.dart';
+import '../data/services/cierre_jornada_service.dart';
 import '../data/services/usuarios_service.dart';
 
 class AppProvider extends ChangeNotifier {
@@ -164,6 +165,7 @@ class AppProvider extends ChangeNotifier {
 
   // Perfiles de usuario para mostrar en la interfaz.
   Future<void> _cargarUsuariosFirestore() async {
+    if (!isAdmin) return; // las reglas solo le dejan ver la lista al admin
     try {
       final snap = await FirebaseFirestore.instance.collection('usuarios').get();
       _usuarios = snap.docs.map((doc) {
@@ -192,39 +194,54 @@ class AppProvider extends ChangeNotifier {
   /// Firestore (hoy), de lo validado sin conexión y de los confirmados.
   int get accesosHoy => _codigosUsados.length;
 
-  /// Cierre de la jornada (fin de turno). Deja constancia en la bitácora de
-  /// cuántos accesos se llevaron hoy, cierra la sesión y borra los datos
-  /// personales que quedaron guardados en esta tablet. En el servidor no se
-  /// borra nada: `validaciones` guarda el histórico del día y Firestore sigue
-  /// siendo la fuente de verdad.
-  Future<void> cerrarJornada() async {
+  /// Cierre de la jornada (fin de turno). Espera a que todas las lecturas
+  /// hechas sin internet lleguen al servidor, deja constancia en la bitácora,
+  /// cierra la sesión y borra los datos personales que quedaron guardados en
+  /// esta tablet. Si no hay internet NO hace nada: borrar la caché borraría
+  /// también las entradas que todavía no han subido.
+  Future<ResultadoCierre> cerrarJornada() {
     final autor = _usuarioActual;
     final accesos = _codigosUsados.length;
-    if (autor != null) {
-      // Antes de cerrar sesión: la auditoría necesita el token vigente.
-      await UsuariosService.auditar(
-        autor,
-        'Cerró la jornada con $accesos acceso(s) validado(s)',
-        tipo: 'jornada',
-        detalle: 'Cierre de turno; datos locales de la tablet borrados',
-      );
-    }
-    logout();
-    await _borrarDatosLocales();
+    final db = FirebaseFirestore.instance;
+    return ejecutarCierreJornada(
+      // En la web no quedan datos en disco, pero sí puede haber escrituras en
+      // camino, así que la comprobación es la misma.
+      consultarServidor: () => db
+          .collection('configuracion')
+          .doc('evento')
+          .get(const GetOptions(source: Source.server)),
+      esperarPendientes: db.waitForPendingWrites,
+      auditar: () async {
+        if (autor == null) return;
+        // Antes de cerrar sesión: la auditoría necesita el token vigente.
+        await UsuariosService.auditar(
+          autor,
+          'Cerró la jornada con $accesos acceso(s) validado(s)',
+          tipo: 'jornada',
+          detalle: 'Cierre de turno; datos locales de la tablet borrados',
+        );
+      },
+      cerrarSesion: () async => logout(),
+      borrarDatos: _borrarDatosLocales,
+    );
   }
 
   /// Borra lo que la tablet guardó en disco durante la jornada: la copia de
   /// graduandos en SQLite y la caché de Firestore (invitados con nombre,
   /// cédula y correo). Antes esos datos quedaban en la tablet aunque se
   /// cerrara la sesión, y cualquiera que la tomara después podía leerlos.
-  Future<void> _borrarDatosLocales() async {
+  ///
+  /// Devuelve false si algo no se pudo borrar, para avisarlo.
+  Future<bool> _borrarDatosLocales() async {
     _graduandos = [];
     _directivos = [];
     notifyListeners();
-    if (kIsWeb) return; // en la web la sesión ya no guarda datos en disco
+    if (kIsWeb) return true; // en la web la sesión ya no guarda datos en disco
+    var borrado = true;
     try {
       await DatabaseService.instance.deleteAllGraduandos();
     } catch (e) {
+      borrado = false;
       debugPrint('No se pudo borrar SQLite: $e');
     }
     try {
@@ -233,8 +250,10 @@ class AppProvider extends ChangeNotifier {
       await FirebaseFirestore.instance.terminate();
       await FirebaseFirestore.instance.clearPersistence();
     } catch (e) {
+      borrado = false;
       debugPrint('No se pudo borrar la caché de Firestore: $e');
     }
+    return borrado;
   }
 
   void logout() {
@@ -266,6 +285,11 @@ class AppProvider extends ChangeNotifier {
     _confirmaciones = [];
     _notificaciones = [];
     _usuarios = [];
+    // Nombres de quienes entraron y movimientos del turno: tampoco le quedan
+    // a la persona que inicie sesión después en la misma tablet.
+    _lecturasDelDia = [];
+    _registrosAcceso.clear();
+    _actividades = [];
     notifyListeners();
   }
 
@@ -424,14 +448,18 @@ class AppProvider extends ChangeNotifier {
   // Firestore es la fuente de verdad. Cada tablet escucha la colección en
   // tiempo real, de modo que un graduando agregado, editado o eliminado en
   // una tablet aparece en la otra en segundos y sin reiniciar la aplicación.
+  //
+  // El operador escucha el espejo público (nombre, programa y facultad): para
+  // controlar la entrada no necesita la cédula, el correo ni el teléfono de
+  // los graduandos, y las reglas ya no se los muestran.
   void _escucharGraduandosFirestore() {
     _graduandosSubscription?.cancel();
     _graduandosSubscription = FirebaseFirestore.instance
-        .collection('graduandos')
+        .collection(isAdmin ? 'graduandos' : 'graduandos_publico')
         .snapshots()
         .listen((snapshot) {
       final lista = snapshot.docs
-          .map((doc) => _graduandoDesdeDatos(doc.id, doc.data()))
+          .map((doc) => graduandoDesdeDatos(doc.id, doc.data()))
           .toList();
       _graduandos = _fusionarGraduandos(lista,
           desdeCache: snapshot.metadata.isFromCache);
@@ -467,7 +495,8 @@ class AppProvider extends ChangeNotifier {
   }
 
   /// Convierte un documento de Firestore en el objeto de la app.
-  Graduando _graduandoDesdeDatos(String id, Map<String, dynamic> d) {
+  @visibleForTesting
+  static Graduando graduandoDesdeDatos(String id, Map<String, dynamic> d) {
     final estadoStr = d['estado'] as String? ?? 'activo';
     EstadoGraduando estado;
     switch (estadoStr) {
@@ -484,7 +513,8 @@ class AppProvider extends ChangeNotifier {
       id: id,
       codigoEstudiantil: d['codigoEstudiantil'] as String? ?? '',
       documento: d['documento'] as String? ?? '',
-      nombres: d['nombres'] as String? ?? '',
+      // El espejo público solo trae el nombre completo.
+      nombres: d['nombres'] as String? ?? d['nombreCompleto'] as String? ?? '',
       apellidos: d['apellidos'] as String? ?? '',
       programa: d['programa'] as String? ?? '',
       facultad: d['facultad'] as String? ?? '',
@@ -673,21 +703,23 @@ class AppProvider extends ChangeNotifier {
     // que se podía adivinar con solo mirar la hora del registro.
     final codigoQr = FirestoreService.generarCodigoAcceso(prefijo: 'DIR');
 
-    try {
-      await FirebaseFirestore.instance.collection('directivos').doc(directivo.id).set({
-        'nombre': directivo.nombre, 'cargo': directivo.cargo, 'correo': directivo.correo,
-        'facultad': directivo.facultad, 'telefono': directivo.telefono,
-        'confirmacion': 'pendiente', 'codigoQr': codigoQr,
-        'fechaRegistro': FieldValue.serverTimestamp(),
-        // Apps Script envía la invitación a los que están "pendiente".
-        'correoInvitacion': 'pendiente',
-      });
-    } catch (e) { debugPrint('Error guardando directivo: $e'); }
+    // Si Firestore falla, el error sale a la pantalla: antes se ocultaba y el
+    // directivo aparecía en la lista sin existir en la nube.
+    await FirebaseFirestore.instance.collection('directivos').doc(directivo.id).set({
+      'nombre': directivo.nombre, 'cargo': directivo.cargo, 'correo': directivo.correo,
+      'facultad': directivo.facultad, 'telefono': directivo.telefono,
+      'confirmacion': 'pendiente', 'codigoQr': codigoQr,
+      'fechaRegistro': FieldValue.serverTimestamp(),
+      // Apps Script envía la invitación a los que están "pendiente".
+      'correoInvitacion': 'pendiente',
+    });
 
     // En la caché local también queda como "pendiente": en cuanto el
     // servidor lo envíe lo escribirá con el resultado real.
     final directivoConQr = directivo
         .copyWith(codigoQr: codigoQr, correoInvitacion: 'pendiente');
+    // El listener pudo haberlo agregado ya: no se repite en la lista.
+    _directivos.removeWhere((d) => d.id == directivo.id);
     _directivos.add(directivoConQr);
     _agregarActividad('Directivo agregado - ${directivo.nombre}', 'user');
     notifyListeners();
@@ -713,12 +745,10 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> editarDirectivo(Directivo directivo) async {
     if (!isAdmin) return;
-    try {
-      await FirebaseFirestore.instance.collection('directivos').doc(directivo.id).update({
-        'nombre': directivo.nombre, 'cargo': directivo.cargo, 'correo': directivo.correo,
-        'facultad': directivo.facultad, 'telefono': directivo.telefono,
-      });
-    } catch (e) { debugPrint('Error editando directivo: $e'); }
+    await FirebaseFirestore.instance.collection('directivos').doc(directivo.id).update({
+      'nombre': directivo.nombre, 'cargo': directivo.cargo, 'correo': directivo.correo,
+      'facultad': directivo.facultad, 'telefono': directivo.telefono,
+    });
     final index = _directivos.indexWhere((d) => d.id == directivo.id);
     if (index != -1) { _directivos[index] = directivo; _agregarActividad('Directivo actualizado - ${directivo.nombre}', 'user'); notifyListeners(); }
   }
@@ -1029,6 +1059,7 @@ class AppProvider extends ChangeNotifier {
           tasaEntrega: 0,
           // Lo que el servidor ya lleva enviando de esta solicitud.
           totalDestinatarios: (data['enviados'] as num?)?.toInt() ?? 0,
+          omitidos: (data['omitidos'] as num?)?.toInt() ?? 0,
           // Copia del pedido para poder reintentarlo si el servidor falló.
           tipo: data['tipo'] as String? ?? 'campana',
           destinatarios: destinatarios,

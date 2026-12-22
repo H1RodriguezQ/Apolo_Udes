@@ -168,6 +168,8 @@ service cloud.firestore {
     // y, opcionalmente, `fechaConfirmacion` con la hora del servidor.
     function confirmacionValida() {
       return resource.data.get('confirmacion', 'pendiente') == 'pendiente'
+        // Un invitado anulado por la universidad ya no puede responder.
+        && resource.data.get('estado', '') != 'anulado'
         && soloCambia(['confirmacion', 'fechaConfirmacion'])
         && request.resource.data.confirmacion in ['confirmado', 'rechazado']
         && (!('fechaConfirmacion' in request.resource.data)
@@ -177,8 +179,9 @@ service cloud.firestore {
     // ------------------------------------------------------------- graduandos
 
     match /graduandos/{graduandoId} {
-      allow get, list: if esStaff();
-      allow create, update, delete: if esAdmin();
+      // Cedula, correo y telefono: solo el administrador. Los operadores ven
+      // nombre y programa en graduandos_publico, que les alcanza en la entrada.
+      allow read, write: if esAdmin();
     }
 
     match /graduandos_publico/{graduandoId} {
@@ -284,8 +287,14 @@ service cloud.firestore {
            request.resource.data.keys().hasOnly([
              'id', 'graduandoId', 'graduandoNombre', 'nombreInvitado',
              'correoInvitado', 'celularInvitado', 'documento', 'tipo', 'estado',
-             'fechaRegistro', 'cupo'
+             'fechaRegistro', 'cupo', 'autorizacionFecha', 'autorizacionVersion'
            ])
+        // Prueba de la autorizacion de datos (Ley 1581, art. 9 y 17-b): que
+        // texto acepto (la version de web/privacidad.html) y cuando, con la
+        // hora del servidor. Sin ella no se registra a nadie.
+        && request.resource.data.autorizacionFecha == request.time
+        && request.resource.data.autorizacionVersion is string
+        && request.resource.data.autorizacionVersion.matches("^20[0-9]{2}-[0-9]{2}$")
         && request.resource.data.id == invitadoId
         // El nombre del graduando que queda guardado tiene que ser el REAL
         // (el del espejo publico), no uno escrito por quien llena el formulario.

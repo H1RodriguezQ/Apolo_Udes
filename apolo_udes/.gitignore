@@ -55,3 +55,8 @@ app.*.map.json
 # "flutter build web --release" y se copia aqui antes de "firebase deploy".
 # No se versiona porque es artefacto de compilacion, igual que /build/.
 /hosting/
+
+# Lista que genera deploy/limpieza.js: trae los ID de los invitados, y con el
+# ID se abre su invitacion. No se sube.
+/deploy/lista-borrar.json
+lista-borrar.json

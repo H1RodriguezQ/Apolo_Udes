@@ -115,6 +115,26 @@ test('el correo de registro dice los minutos de Ajustes y a dónde va cada dato'
   assert.ok(!htmlBody.includes('Por confirmar'));
 });
 
+test('la invitación de un directivo: su nombre, su cargo, su hora y el botón para confirmar', () => {
+  const dir = {
+    nombre: 'Marta Ejemplo', cargo: 'Decana', correo: 'marta@a.co', facultad: 'Salud',
+    codigoQr: 'DIR-ABC', confirmacion: 'pendiente', correoInvitacion: 'pendiente',
+  };
+  const datos = ceremonia({}, { directivos: { d1: dir, sinCodigo: { ...dir, codigoQr: '' } } });
+  const s = servidor(datos);
+  s.contexto.enviarCorreos();
+  assert.deepStrictEqual(s.enviados.map((e) => e.para), ['marta@a.co']);
+  const { htmlBody, texto } = s.enviados[0];
+  for (const cuerpo of [htmlBody, texto]) {
+    for (const t of ['Marta Ejemplo', 'Decana', '10:30 a. m.', 'Confirmar mi asistencia',
+      'directivos.html?id=d1', 'invitado especial']) assert.ok(cuerpo.includes(t), t);
+    assert.ok(!cuerpo.includes('Por confirmar'));
+    assert.ok(!cuerpo.includes('en nombre de'));
+  }
+  assert.strictEqual(datos.directivos.d1.correoInvitacion, 'enviado');
+  assert.strictEqual(datos.directivos.sinCodigo.correoInvitacion, 'error');
+});
+
 test('sin cuota, igual todos reciben su código (el enlace de WhatsApp funciona)', () => {
   const nuevo = { codigoQr: '', estado: 'pendiente' };
   const s = servidor(ceremonia({ a: nuevo, b: nuevo, c: { ...nuevo, correoInvitado: '' } }), { cuota: 1 });

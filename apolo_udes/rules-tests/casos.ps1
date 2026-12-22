@@ -97,7 +97,7 @@ function Lote([string]$g, [string]$inv, [string]$docPorDefecto, [hashtable]$extr
     id = S $inv; graduandoId = S $g; graduandoNombre = S 'Graduando Prueba'
     nombreInvitado = S 'Maria Fernanda'; correoInvitado = S 'invitado@prueba.co'
     documento = S $docPorDefecto; tipo = S 'principal'; estado = S 'pendiente'
-    cupo = N 1
+    cupo = N 1; autorizacionVersion = S '2026-12'
   }
   $campos = Mas $campos $extra
   $doc = $campos.documento.stringValue
@@ -106,7 +106,7 @@ function Lote([string]$g, [string]$inv, [string]$docPorDefecto, [hashtable]$extr
     @{ update = @{ name = "$ruta/cupos/${g}_1"; fields = @{ graduandoId = S $g; invitadoId = S $inv; numero = N 1 } } },
     @{ update = @{ name = "$ruta/invitados_documentos/${g}_${doc}"; fields = @{ graduandoId = S $g; documento = S $doc; invitadoId = S $inv } } },
     @{ update = @{ name = $invPath; fields = $campos } },
-    @{ transform = @{ document = $invPath; fieldTransforms = @(@{ fieldPath = 'fechaRegistro'; setToServerValue = 'REQUEST_TIME' }) } },
+    @{ transform = @{ document = $invPath; fieldTransforms = @(@{ fieldPath = 'fechaRegistro'; setToServerValue = 'REQUEST_TIME' }, @{ fieldPath = 'autorizacionFecha'; setToServerValue = 'REQUEST_TIME' }) } },
     # Como la pagina: solo se sube el contador (updateMask), sin reescribir
     # el resto del espejo (inicioRegistro, nombre...).
     @{ update = @{ name = "$ruta/graduandos_publico/$g"; fields = @{ cuposUsados = N 1 } }; updateMask = @{ fieldPaths = @('cuposUsados') } }
@@ -176,8 +176,11 @@ Comprobar 'anonimo no lista perfiles' (Listar usuarios $anon) 403
 # ============================================================================
 ''
 'B. Roles sobre graduandos'
-Comprobar 'rol consulta si lista graduandos' (Listar graduandos $tCon) 200
-Comprobar 'rol operador si lista graduandos' (Listar graduandos $tOp) 200
+Comprobar 'rol consulta NO lista graduandos (cedula, correo, telefono)' (Listar graduandos $tCon) 403
+Comprobar 'rol operador NO lista graduandos' (Listar graduandos $tOp) 403
+Comprobar 'rol operador NO lee un graduando' (Leer graduandos $gA $tOp) 403
+Comprobar 'rol operador si lista el espejo publico' (Listar graduandos_publico $tOp) 200
+Comprobar 'rol admin si lista graduandos' (Listar graduandos $tAdmin) 200
 Comprobar 'rol operador NO crea graduandos' (Escribir graduandos "g-op-$run" @{ nombre = S 'x' } $tOp) 403
 Comprobar 'rol admin si crea graduandos' (Escribir graduandos "g-adm-$run" @{ nombre = S 'x' } $tAdmin) 200
 Comprobar 'perfil inactivo no lee nada' (Listar graduandos $tInac) 403

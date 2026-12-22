@@ -15,6 +15,7 @@
  *    1. La app crea solicitudes_correo/{id} con estado 'pendiente'.
  *    2. procesarCorreos() busca las pendientes, arma el correo con la
  *       plantilla, lo manda con MailApp y actualiza `enviados` y `estado`.
+ *       (Los directivos con `correoInvitacion: 'pendiente'` van aparte.)
  *    3. También manda el enlace de registro a los graduandos con
  *       `correoRegistro: 'pendiente'`.
  *
@@ -70,6 +71,9 @@ const INSCRIPCION_URL = 'https://apolo-udes.web.app/invitados.html';
 // Página "Mi invitación" del invitado (su QR y los datos del evento). El
 // correo enlaza a ella por si la persona lo borra o el QR no se ve.
 const MI_INVITACION_URL = 'https://apolo-udes.web.app/confirmar.html';
+
+// Página donde un directivo confirma si asiste y ve su código.
+const DIRECTIVOS_URL = 'https://apolo-udes.web.app/directivos.html';
 
 /**
  * Correo que recibe las pruebas cuando el proyecto de Apps Script no está
@@ -366,7 +370,7 @@ const PLANTILLA = `<!DOCTYPE html>
                         <td align="center" style="padding:14px 30px 0 30px;">
                           <a href="{{enlace_invitacion}}" target="_blank"
                              style="display:inline-block;padding:11px 20px;border:1px solid #b8975a;font-family:'Montserrat',Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:.5px;font-weight:600;color:#1b3463;text-decoration:none;">
-                            Ver mi invitación en línea
+                            {{texto_enlace}}
                           </a>
                         </td>
                       </tr>
@@ -419,7 +423,7 @@ const PLANTILLA = `<!DOCTYPE html>
           <tr>
             <td align="center" style="padding:16px 24px 0 24px;">
               <span style="font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.6;color:#6f7787;">
-                Recibe este mensaje porque {{graduando}} lo registró como invitado. Sus datos se
+                {{motivo}} Sus datos se
                 tratan según la Ley 1581 de 2012 y se eliminan al terminar el evento.
                 <a href="{{politica_url}}" style="color:#1b3463;text-decoration:underline;">Política de tratamiento de datos</a>
               </span>
@@ -1136,8 +1140,9 @@ function actualizarDocumento(coleccion, id, campos) {
  * invitado, su graduando y la configuración del evento.
  */
 function datosDeInvitacion(invitado, tipoCorreo) {
-  var graduando = leerDocumento('graduandos',
-    campoDocumento(invitado, 'graduandoId', ''));
+  // Un directivo no viene de parte de ningún graduando.
+  var graduandoId = campoDocumento(invitado, 'graduandoId', '');
+  var graduando = graduandoId ? leerDocumento('graduandos', graduandoId) : null;
   var evento = leerEvento();
 
   var graduandoNombre = [campoDocumento(graduando, 'nombres', ''),
@@ -1146,14 +1151,15 @@ function datosDeInvitacion(invitado, tipoCorreo) {
   // La hora depende de la facultad del graduando; si la configuración no
   // tiene hora para esa facultad, se usa la del graduando y, si tampoco
   // hay, "Por confirmar".
-  var facultad = campoDocumento(graduando, 'facultad', '');
+  // (En los directivos la facultad está en su propio registro.)
+  var facultad = campoDocumento(graduando || invitado, 'facultad', '');
   var horas = mapaDocumento(evento, 'horasPorFacultad');
   var hora = horas[facultad] || campoDocumento(graduando, 'horaCeremonia', '');
 
   var esDirectivo = tipoCorreo === 'directivo';
 
   return {
-    invitado: campoDocumento(invitado, 'nombreInvitado', ''),
+    invitado: campoDocumento(invitado, esDirectivo ? 'nombre' : 'nombreInvitado', ''),
     graduando: graduandoNombre,
     programa: campoDocumento(graduando, 'programa', ''),
     ceremonia: 'N.º ' + campoDocumento(evento, 'numeroCeremonia', ''),
@@ -1171,10 +1177,12 @@ function datosDeInvitacion(invitado, tipoCorreo) {
     esq_ii_src: 'cid:esq_ii_src',
     esq_id_src: 'cid:esq_id_src',
     politica_url: POLITICA_URL,
-    // Enlace a "Mi invitación" con el ID del invitado (solo invitados).
-    enlace_invitacion: (!esDirectivo && invitado && invitado.name)
-      ? MI_INVITACION_URL + '?id=' + invitado.name.split('/').pop()
+    // Al invitado, "Mi invitación"; al directivo, la página donde confirma
+    // (su código solo abre la entrada si confirmó que asiste).
+    enlace_invitacion: invitado && invitado.name
+      ? (esDirectivo ? DIRECTIVOS_URL : MI_INVITACION_URL) + '?id=' + idDe(invitado)
       : '',
+    texto_enlace: esDirectivo ? 'Confirmar mi asistencia' : 'Ver mi invitación en línea',
     motivo: esDirectivo
       ? 'Recibe este mensaje como invitado especial de la Universidad de Santander.'
       : 'Recibe este mensaje porque ' + (graduandoNombre || 'un graduando') +
@@ -1188,7 +1196,7 @@ function datosDeInvitacion(invitado, tipoCorreo) {
     nota_extra: tipoCorreo === 'recordatorio'
       ? 'Le recordamos que la ceremonia es el ' +
         fechaImpresa(evento && evento.fields ? evento.fields.fechaCeremonia : null) + '.'
-      : '',
+      : (esDirectivo ? 'Por favor confirme su asistencia: el código se activa al confirmar.' : ''),
     // Lo que se imprime dentro del QR: nunca el nombre ni el documento.
     codigoAcceso: campoDocumento(invitado, 'codigoQr', '')
   };
@@ -1220,8 +1228,9 @@ function textoPlano(datos) {
     'Su código de acceso es: ' + datos.codigoAcceso,
     'Presente este código al ingresar, impreso o desde su celular.',
     'Es personal y válido para una sola entrada.',
-    datos.enlace_invitacion ? 'Vea su invitación en línea: ' + datos.enlace_invitacion : '',
+    datos.enlace_invitacion ? datos.texto_enlace + ': ' + datos.enlace_invitacion : '',
     '',
+    datos.motivo,
     'Sus datos se tratan según la Ley 1581 de 2012 y se eliminan al terminar' +
       ' el evento.' + (POLITICA_URL ? ' ' + POLITICA_URL : '')
   ];
@@ -1637,6 +1646,36 @@ function enviarInvitacionesNuevas() {
   }
 }
 
+// ─────────────────── Flujo 4: invitaciones a directivos ───────────────────
+
+/**
+ * Manda la invitación a los directivos con `correoInvitacion: 'pendiente'`. La
+ * app lo pone así al agregarlos y al tocar "Enviar invitación"; aquí queda en
+ * 'enviado' o 'error', que es lo que muestra la pantalla Directivos.
+ */
+function enviarInvitacionesDirectivos() {
+  var pendientes = buscarPor('directivos', 'correoInvitacion', 'pendiente');
+  Logger.log('Directivos esperando invitación: ' + pendientes.length);
+
+  for (var i = 0; i < pendientes.length && !sinTiempo(); i++) {
+    var directivo = pendientes[i];
+    var id = idDe(directivo);
+    var correo = campoDocumento(directivo, 'correo', '');
+    var estado = 'enviado';
+    try {
+      if (!correo || !campoDocumento(directivo, 'codigoQr', '')) {
+        throw new Error('le falta el correo o el código');
+      }
+      enviarInvitacion(correo, datosDeInvitacion(directivo, 'directivo'));
+    } catch (error) {
+      Logger.log('Fallo la invitación del directivo ' + id + ': ' + error);
+      if (esFaltaDeCuota(error)) break; // sigue pendiente
+      estado = 'error';
+    }
+    actualizarDocumento('directivos', id, { correoInvitacion: estado });
+  }
+}
+
 // ─────────────────────── Punto de entrada y menú ──────────────────────────
 
 /**
@@ -1658,6 +1697,7 @@ function enviarCorreos() {
       // sin correo) y, si tienen correo, se les manda la invitación. Va
       // primero porque sin código nadie puede entrar.
       enviarInvitacionesNuevas,
+      enviarInvitacionesDirectivos,
       enviarEnlacesRegistro,
       enviarSolicitudesPendientes
     ].forEach(function (flujo) {
@@ -1724,6 +1764,7 @@ function enviarPruebaInvitacion() {
     esq_id_src: 'cid:esq_id_src',
     politica_url: POLITICA_URL,
     enlace_invitacion: MI_INVITACION_URL,
+    texto_enlace: 'Ver mi invitación en línea',
     motivo: 'Recibe este mensaje porque Graduando de Prueba lo registró como invitado.',
     titulo_beneficiario: 'Invitación personal para',
     en_nombre_de: 'en nombre de Graduando de Prueba',
