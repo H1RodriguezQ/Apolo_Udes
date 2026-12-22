@@ -23,7 +23,9 @@ function servidor({ pendientes, cuota }) {
   vm.runInContext(codigo, ctx);
   const escritos = [];
   const enviados = [];
-  ctx.buscarPor = (coleccion) => pendientes[coleccion] || [];
+  // Lo que no trae estado cuenta como 'pendiente', igual que lo crea la app.
+  ctx.buscarPor = (coleccion, campo, valor) => (pendientes[coleccion] || []).filter((d) =>
+    ((d.fields[campo] || {}).stringValue || 'pendiente') === valor);
   ctx.actualizarDocumento = (coleccion, id, campos) => escritos.push({ coleccion, id, ...campos });
   const enviar = (correo) => {
     if (enviados.length >= cuota) throw SIN_CUOTA;
