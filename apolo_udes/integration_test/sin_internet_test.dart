@@ -2,6 +2,8 @@
 // reales y quitando el internet con el modo avión. Lo que la prueba no puede
 // hacer desde adentro de la app (poner un PIN, el modo avión, la otra tablet)
 // lo hace acompanante.cjs cuando lee estas marcas. Ver README.md.
+import 'dart:async';
+
 import 'package:apolo_udes/data/services/cierre_jornada_service.dart';
 import 'package:apolo_udes/data/services/puertas_service.dart';
 import 'package:apolo_udes/main.dart' as app;
@@ -12,8 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:provider/provider.dart';
 
-// ignore: avoid_print
-void pedir(String que) => print('APOLO_PRUEBA $que');
+// Zone.root: el `print` normal de una prueba no llega al registro del equipo.
+void pedir(String que) => Zone.root.print('APOLO_PRUEBA $que');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
