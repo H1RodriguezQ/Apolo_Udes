@@ -5,6 +5,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../providers/app_provider.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../providers/theme_provider.dart';
+import '../../widgets/common/dos_pasos.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -17,6 +18,7 @@ class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
   final _correoController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _codigoController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _obscurePassword = true;
   bool _isLoading = false;
@@ -61,6 +63,7 @@ class _LoginScreenState extends State<LoginScreen>
   void dispose() {
     _correoController.dispose();
     _passwordController.dispose();
+    _codigoController.dispose();
     _animController.dispose();
     super.dispose();
   }
@@ -79,6 +82,21 @@ class _LoginScreenState extends State<LoginScreen>
         );
 
     if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      _errorMessage = error;
+    });
+  }
+
+  Future<void> _entrarConCodigo() async {
+    if (_isLoading || _codigoController.text.length != 6) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    final error = await context.read<AppProvider>().loginConCodigo(_codigoController.text);
+    if (!mounted) return;
+    _codigoController.clear();
     setState(() {
       _isLoading = false;
       _errorMessage = error;
@@ -136,7 +154,7 @@ class _LoginScreenState extends State<LoginScreen>
                               const _LogoUdes(alto: 90),
                               const SizedBox(height: 24),
                             ],
-                            _formulario(),
+                            context.watch<AppProvider>().faltaCodigo ? _formularioCodigo() : _formulario(),
                             const SizedBox(height: 16),
                             Text(AppConstants.appVersion, style: AppTextStyles.caption),
                           ],
@@ -154,7 +172,49 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Widget _formulario() {
+  Widget _formularioCodigo() {
+    return _tarjeta(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Código de verificación', style: AppTextStyles.h1.copyWith(fontSize: 26)),
+          const SizedBox(height: 6),
+          Text('Escriba el código de 6 números que muestra la app de códigos de su celular.',
+              style: AppTextStyles.label.copyWith(fontSize: 14, height: 1.5)),
+          const SizedBox(height: 24),
+          CampoCodigo(controller: _codigoController, alCompletar: _entrarConCodigo),
+          if (_errorMessage != null) ...[const SizedBox(height: 16), _cajaError()],
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton(
+              onPressed: _isLoading ? null : _entrarConCodigo,
+              child: Text(_isLoading ? 'Comprobando…' : 'Ingresar', style: const TextStyle(fontSize: 16)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _isLoading ? null : () {
+              setState(() => _errorMessage = null);
+              context.read<AppProvider>().cancelarCodigo();
+            },
+            child: const Text('Usar otra cuenta'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cajaError() => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.errorLight,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(_errorMessage!, style: TextStyle(color: AppColors.errorText, fontSize: 13)),
+      );
+
+  Widget _tarjeta(Widget contenido) {
     return Container(
       constraints: const BoxConstraints(maxWidth: 520),
       padding: const EdgeInsets.fromLTRB(40, 40, 40, 40),
@@ -164,7 +224,13 @@ class _LoginScreenState extends State<LoginScreen>
         border: Border.all(color: AppColors.isDark ? AppColors.border : const Color(0xFFE9EDF3)),
         boxShadow: AppColors.sombra,
       ),
-      child: Form(
+      child: contenido,
+    );
+  }
+
+  Widget _formulario() {
+    return _tarjeta(
+      Form(
         key: _formKey,
         child: AutofillGroup(
           child: Column(
@@ -218,14 +284,7 @@ class _LoginScreenState extends State<LoginScreen>
               ),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.errorLight,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(_errorMessage!, style: TextStyle(color: AppColors.errorText, fontSize: 13)),
-                ),
+                _cajaError(),
               ],
               const SizedBox(height: 28),
               SizedBox(

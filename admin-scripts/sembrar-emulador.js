@@ -9,7 +9,9 @@
 //
 // Usuarios de prueba (solo existen en el emulador):
 //   admin@prueba.test    / Prueba-Apolo-2026  (administrador)
-//   operador@prueba.test / Prueba-Apolo-2026  (operador, entrada "Puerta 1")
+//   operador@prueba.test / Prueba-Apolo-2026  (operador, entrada "Entrada 1")
+//   operador2@prueba.test (igual, "Entrada 2")
+//   dospasos@prueba.test  (administrador con verificación en dos pasos)
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, Timestamp } = require("firebase-admin/firestore");
@@ -49,7 +51,10 @@ async function usuario(correo, nombre, rol, punto) {
 
 async function main() {
   const admin = await usuario("admin@prueba.test", "Administradora de Prueba", "admin");
-  await usuario("operador@prueba.test", "Operador Puerta Uno", "operador", "Puerta 1");
+  await usuario("operador@prueba.test", "Operador Entrada Uno", "operador", "Entrada 1");
+  await usuario("operador2@prueba.test", "Operador Entrada Dos", "operador", "Entrada 2");
+  const dos = await usuario("dospasos@prueba.test", "Administrador Dos Pasos", "admin");
+  await db.doc(`usuarios/${dos}`).update({ dosPasos: true });
 
   const hoy = new Date();
   await db.doc("configuracion/evento").set({
@@ -119,7 +124,7 @@ async function main() {
     const resultado = k % 9 === 0 ? "invalido" : k % 7 === 0 ? "usado" : "valido";
     lote.set(db.doc(`validaciones/val${k}`), {
       codigo: `QR${k}XYZ`, nombre: resultado === "invalido" ? "" : `Invitado número ${k}`,
-      tipo: "invitado", resultado, puntoValidacion: k % 2 ? "Puerta 1" : "Puerta 2",
+      tipo: "invitado", resultado, puntoValidacion: k % 2 ? "Entrada 1" : "Entrada 2",
       operadorId: admin, operadorCorreo: "operador@prueba.test", timestamp: Timestamp.fromDate(hora),
     });
   }

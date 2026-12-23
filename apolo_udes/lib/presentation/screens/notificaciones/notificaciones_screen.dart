@@ -211,7 +211,8 @@ class _FilaEnvio extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (texto, tono) = switch (campana.estado) {
-      EstadoNotificacion.terminada || EstadoNotificacion.enviado => ('Terminado', TonoEtiqueta.ok),
+      EstadoNotificacion.terminada || EstadoNotificacion.enviado =>
+        campana.omitidos > 0 ? ('Terminado con fallas', TonoEtiqueta.aviso) : ('Terminado', TonoEtiqueta.ok),
       EstadoNotificacion.enProceso => ('En curso', TonoEtiqueta.info),
       EstadoNotificacion.rechazado => ('Con error', TonoEtiqueta.error),
       EstadoNotificacion.pendiente => ('En cola', TonoEtiqueta.aviso),
@@ -233,7 +234,8 @@ class _FilaEnvio extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text('${campana.totalDestinatarios} enviados · $fecha',
+                child: Text('${campana.totalDestinatarios} enviados'
+                    '${campana.omitidos > 0 ? ' · ${campana.omitidos} sin enviar' : ''} · $fecha',
                     style: AppTextStyles.mono(size: 12, color: AppColors.textSecondary)),
               ),
               if (campana.estado == EstadoNotificacion.rechazado)

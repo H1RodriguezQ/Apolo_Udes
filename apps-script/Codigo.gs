@@ -14,7 +14,8 @@
  *  Flujo:
  *    1. La app crea solicitudes_correo/{id} con estado 'pendiente'.
  *    2. procesarCorreos() busca las pendientes, arma el correo con la
- *       plantilla, lo manda con GmailApp y actualiza `enviados` y `estado`.
+ *       plantilla, lo manda con MailApp y actualiza `enviados` y `estado`.
+ *       (Los directivos con `correoInvitacion: 'pendiente'` van aparte.)
  *    3. También manda el enlace de registro a los graduandos con
  *       `correoRegistro: 'pendiente'`.
  *
@@ -47,10 +48,11 @@ const ZONA = 'America/Bogota';
 // Quién aparece como remitente visible del correo.
 const REMITENTE = 'Ceremonia de Grado · Universidad de Santander';
 
-// URL de la política de tratamiento de datos (Ley 1581). No se inventa: se
-// pega aquí la página oficial cuando exista. Si queda vacía, el pie muestra
-// el aviso igual pero sin el enlace.
-const POLITICA_URL = '';
+// Aviso de privacidad de las ceremonias (Ley 1581): qué datos se piden, para
+// qué, cómo pedir que se corrijan o se borren, y el enlace al aviso oficial de
+// la UDES. Es la página web/privacidad.html, que se publica con el Hosting. Si
+// queda vacía, el pie muestra el texto igual pero sin el enlace.
+const POLITICA_URL = 'https://apolo-udes.web.app/privacidad.html';
 
 // URL absoluta del PNG de los logos oficiales, publicado en Firebase Hosting
 // (carpeta web/correo/ del proyecto Flutter). Si
@@ -70,9 +72,40 @@ const INSCRIPCION_URL = 'https://apolo-udes.web.app/invitados.html';
 // correo enlaza a ella por si la persona lo borra o el QR no se ve.
 const MI_INVITACION_URL = 'https://apolo-udes.web.app/confirmar.html';
 
-// Correo que recibe la invitación de prueba cuando el proyecto de Apps Script
-// no está enlazado a una hoja de cálculo (en ese caso el menú pregunta).
-const CORREO_PRUEBA = 'quinterohenry1580@gmail.com';
+// Página donde un directivo confirma si asiste y ve su código.
+const DIRECTIVOS_URL = 'https://apolo-udes.web.app/directivos.html';
+
+/**
+ * Correo que recibe las pruebas cuando el proyecto de Apps Script no está
+ * enlazado a una hoja de cálculo (si lo está, el menú pregunta). No se escribe
+ * aquí porque este archivo es público en GitHub: se guarda en Ajustes del
+ * proyecto → Propiedades de la secuencia de comandos → CORREO_PRUEBA.
+ */
+function correoDePrueba() {
+  var correo = PropertiesService.getScriptProperties().getProperty('CORREO_PRUEBA');
+  if (!correo) {
+    throw new Error('Falta CORREO_PRUEBA: agrégalo en Ajustes del proyecto → ' +
+      'Propiedades de la secuencia de comandos, con tu correo.');
+  }
+  return correo.trim();
+}
+
+// Apps Script corta cada ejecución a los 6 minutos. A los 4 y medio se deja
+// de empezar envíos nuevos: lo que falte queda pendiente para la siguiente
+// vuelta (5 minutos) en lugar de quedar a medias.
+const LIMITE_EJECUCION_MS = 4.5 * 60 * 1000;
+
+// Las variables globales se vuelven a crear en cada ejecución, así que esta
+// es la hora en que empezó la vuelta actual.
+var INICIO_EJECUCION = Date.now();
+
+function sinTiempo() {
+  return Date.now() - INICIO_EJECUCION > LIMITE_EJECUCION_MS;
+}
+
+// Veces que se intenta mandar una invitación antes de marcarla con error
+// (un correo mal escrito fallaría cada 5 minutos para siempre).
+const MAX_INTENTOS = 3;
 
 // Texto que se pone cuando falta un dato (nunca se deja la marca {{...}}
 // visible en el correo).
@@ -328,6 +361,22 @@ const PLANTILLA = `<!DOCTYPE html>
                       </tr>
                     </table>
 
+                    <!-- ENLACE A "MI INVITACIÓN": por si la imagen del QR no se ve
+                         o la persona borra el correo. El servidor quita el
+                         bloque completo cuando no hay enlace. -->
+                    <!--ENLACE-INICIO-->
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" style="padding:14px 30px 0 30px;">
+                          <a href="{{enlace_invitacion}}" target="_blank"
+                             style="display:inline-block;padding:11px 20px;border:1px solid #b8975a;font-family:'Montserrat',Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:.5px;font-weight:600;color:#1b3463;text-decoration:none;">
+                            {{texto_enlace}}
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                    <!--ENLACE-FIN-->
+
                     <!-- LOGOS OFICIALES: la tira de tres logos del evento
                          (UDES + MEN + EQUAA). El mockup trae textos de
                          marcador porque los PNG oficiales aún no se habían
@@ -374,7 +423,7 @@ const PLANTILLA = `<!DOCTYPE html>
           <tr>
             <td align="center" style="padding:16px 24px 0 24px;">
               <span style="font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.6;color:#6f7787;">
-                Recibe este mensaje porque {{graduando}} lo registró como invitado. Sus datos se
+                {{motivo}} Sus datos se
                 tratan según la Ley 1581 de 2012 y se eliminan al terminar el evento.
                 <a href="{{politica_url}}" style="color:#1b3463;text-decoration:underline;">Política de tratamiento de datos</a>
               </span>
@@ -420,7 +469,7 @@ const PLANTILLA = `<!DOCTYPE html>
  * invitados. Mismo diseño que la invitación (tarjeta crema, dorado, logos),
  * con un botón grande y los pasos explicados, porque lo abren personas de
  * todas las edades y casi siempre desde el celular.
- * Marcas: {{nombre}} {{programa}} {{cupos}} {{enlace}} {{fecha_texto}}
+ * Marcas: {{nombre}} {{programa}} {{cupos}} {{minutos}} {{enlace}} {{fecha_texto}}
  *         {{logos_src}} {{birrete_src}} {{politica_url}}
  */
 const PLANTILLA_REGISTRO = `<!DOCTYPE html>
@@ -581,7 +630,7 @@ const PLANTILLA_REGISTRO = `<!DOCTYPE html>
                           <div style="width:26px;height:26px;border:1px solid #B8975A;border-radius:13px;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:26px;color:#004899;font-weight:bold;">2</div>
                         </td>
                         <td valign="top" style="padding:2px 0 12px 8px;font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:18px;line-height:24px;color:#2A2A2A;">
-                          Escriba el nombre, el correo y el número de documento de cada invitado.
+                          Escriba el nombre, el documento y el correo o celular de cada invitado. Téngalos a mano: desde que empiece tendrá {{minutos}} minutos.
                         </td>
                       </tr>
                       <tr>
@@ -589,7 +638,7 @@ const PLANTILLA_REGISTRO = `<!DOCTYPE html>
                           <div style="width:26px;height:26px;border:1px solid #B8975A;border-radius:13px;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:26px;color:#004899;font-weight:bold;">3</div>
                         </td>
                         <td valign="top" style="padding:2px 0 0 8px;font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:18px;line-height:24px;color:#2A2A2A;">
-                          Cada invitado recibirá en su correo una invitación con su código QR de acceso.
+                          Cada invitado recibirá en su correo una invitación con su código QR de acceso. A quien no tenga correo, envíesela usted por WhatsApp al terminar.
                         </td>
                       </tr>
                     </table>
@@ -714,7 +763,7 @@ function fechaLarga(timestamp) {
 function datosDeRegistro(graduando) {
   var id = graduando.name.split('/').pop();
   var evento = null;
-  try { evento = leerDocumento('configuracion', 'evento'); } catch (e) { /* sin fecha */ }
+  try { evento = leerEvento(); } catch (e) { /* sin fecha */ }
   var fechaTs = evento && evento.fields ? evento.fields.fechaCeremonia : null;
   var permitidos = Number(campoDocumento(graduando, 'invitadosPermitidos', 2)) || 2;
   return {
@@ -726,6 +775,9 @@ function datosDeRegistro(graduando) {
     // registrar y muestra "Enlace inválido".
     enlace: INSCRIPCION_URL + '?id=' + encodeURIComponent(id),
     fecha_texto: fechaLarga(fechaTs),
+    // Los mismos límites de la página y de las reglas: de 5 a 7, 7 si falta.
+    minutos: Math.min(7, Math.max(5,
+      Number(campoDocumento(evento, 'minutosRegistro', 7)) || 7)),
     logos_src: LOGOS_URL,
     birrete_src: BIRRETE_URL,
     politica_url: POLITICA_URL
@@ -745,22 +797,32 @@ function enviarCorreoRegistro(destinatario, datos) {
     datos.fecha_texto ? 'Ceremonia: ' + datos.fecha_texto + '.' : '',
     '',
     'Regístrelos aquí: ' + datos.enlace,
-    'Cada invitado recibirá en su correo una invitación con su código QR de acceso.',
+    'Tenga a mano el nombre, el documento y el correo o celular de cada uno: desde que empiece tendrá ' +
+      datos.minutos + ' minutos.',
+    'Cada invitado recibirá en su correo una invitación con su código QR de acceso. A quien no tenga correo, envíesela usted por WhatsApp al terminar.',
     'Este enlace es personal: no lo comparta.',
     '',
+    'Los datos de sus invitados se tratan según la Ley 1581 de 2012 y se eliminan al terminar el evento.' +
+      (POLITICA_URL ? ' ' + POLITICA_URL : ''),
     'Ceremonia de Grado · Universidad de Santander'
   ].filter(function (l, i, a) { return l !== '' || (i > 0 && a[i - 1] !== ''); }).join('\n');
-  GmailApp.sendEmail(destinatario,
+  MailApp.sendEmail(destinatario,
     'Registre a sus invitados · Ceremonia de Grado · Universidad de Santander',
     texto, { name: REMITENTE, htmlBody: htmlRegistro(datos), inlineImages: imagenes });
 }
 
-/** Prueba: manda el correo de registro de "kevin weell" a CORREO_PRUEBA. */
+/** Prueba: manda el correo de registro con datos ficticios a CORREO_PRUEBA. */
 function enviarPruebaRegistro() {
-  var graduando = leerDocumento('graduandos', '1779858505475');
-  if (!graduando) throw new Error('No existe el graduando de prueba.');
-  enviarCorreoRegistro(CORREO_PRUEBA, datosDeRegistro(graduando));
-  Logger.log('Correo de registro de prueba enviado a ' + CORREO_PRUEBA);
+  enviarCorreoRegistro(correoDePrueba(), datosDeRegistro({
+    name: 'graduandos/prueba',
+    fields: {
+      nombres: { stringValue: 'Graduando' },
+      apellidos: { stringValue: 'de Prueba' },
+      programa: { stringValue: 'Ingeniería de Software' },
+      invitadosPermitidos: { integerValue: '2' }
+    }
+  }));
+  Logger.log('Correo de registro de prueba enviado.');
 }
 
 // ─────────────────────────── Utilidades de texto ──────────────────────────
@@ -789,8 +851,17 @@ function escaparHtml(valor) {
  */
 var MARCAS_OPCIONALES = [
   'en_nombre_de', 'cargo', 'programa', 'nota_extra', 'logos_src',
-  'politica_url', 'birrete_src', 'enlace_invitacion'
+  'politica_url', 'birrete_src', 'enlace_invitacion',
+  'esq_si_src', 'esq_sd_src', 'esq_ii_src', 'esq_id_src'
 ];
+
+/** Esquinas doradas de la tarjeta: marca de la plantilla → imagen del correo. */
+var ESQUINAS = {
+  esq_si_src: 'esquina-sup-izq',
+  esq_sd_src: 'esquina-sup-der',
+  esq_ii_src: 'esquina-inf-izq',
+  esq_id_src: 'esquina-inf-der'
+};
 
 /**
  * Sustituye cada {{marca}} del HTML por su valor, SIEMPRE escapado.
@@ -831,6 +902,11 @@ function prepararPlantilla(datos) {
     html = html.replace(/<img[^>]*\{\{birrete_src\}\}[\s\S]*?>/g,
       '<span style="font-family:Arial,sans-serif;font-size:10px;line-height:10px;color:#B8975A;">&#9670;</span>');
   }
+  Object.keys(ESQUINAS).forEach(function (marca) {
+    if (!datos[marca]) {
+      html = html.replace(new RegExp('<img[^>]*\\{\\{' + marca + '\\}\\}[^>]*>', 'g'), '');
+    }
+  });
   if (!datos.enlace_invitacion) {
     html = html.replace(/<!--ENLACE-INICIO[\s\S]*?<!--ENLACE-FIN-->/g, '');
   }
@@ -876,13 +952,14 @@ function diaImpreso(timestamp) {
  */
 function horaImpresa(hora) {
   if (!hora || !String(hora).trim()) return POR_CONFIRMAR;
-  var partes = String(hora).trim().split(/\s+/);
-  var numeros = partes[0].split(':');
-  var hora12 = parseInt(numeros[0], 10);
-  var minutos = numeros.length > 1 ? numeros[1] : '00';
-  var periodo = (partes[1] || '').toLowerCase();
-  var punto = periodo.charAt(0) + '. m.';
-  return hora12 + ':' + minutos + ' ' + punto;
+  var texto = String(hora).trim();
+  var m = /^(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\.?)?$/i.exec(texto);
+  if (!m) return texto; // formato desconocido: se muestra tal cual
+  var h = parseInt(m[1], 10);
+  var minutos = m[2] || '00';
+  var letra = m[3] ? m[3].toLowerCase() : (h >= 12 ? 'p' : 'a');
+  if (!m[3]) h = h % 12 || 12; // "19:00" → 7:00 p. m.
+  return h + ':' + minutos + ' ' + letra + '. m.';
 }
 
 // ───────────────────────────── Firestore ──────────────────────────────────
@@ -917,7 +994,11 @@ function leerDocumento(coleccion, id) {
  */
 function campoDocumento(doc, nombre, porDefecto) {
   if (!doc || !doc.fields || doc.fields[nombre] === undefined) return porDefecto;
-  var v = doc.fields[nombre];
+  return valorSimple(doc.fields[nombre], porDefecto);
+}
+
+/** Un valor suelto de Firestore ({stringValue: 'x'}) como valor normal. */
+function valorSimple(v, porDefecto) {
   if (v.stringValue !== undefined) return v.stringValue;
   if (v.integerValue !== undefined) return Number(v.integerValue);
   if (v.booleanValue !== undefined) return v.booleanValue;
@@ -930,46 +1011,76 @@ function campoDocumento(doc, nombre, porDefecto) {
 function mapaDocumento(doc, nombre) {
   if (!doc || !doc.fields || !doc.fields[nombre] ||
       !doc.fields[nombre].mapValue) return {};
-  return campoDocumento(doc, nombre, {});
+  var campos = doc.fields[nombre].mapValue.fields || {};
+  var mapa = {};
+  Object.keys(campos).forEach(function (clave) {
+    mapa[clave] = valorSimple(campos[clave], '');
+  });
+  return mapa;
 }
 
 /**
- * Ejecuta una consulta estructurada contra Firestore y devuelve los
- * documentos encontrados (hasta 1000, más que suficiente para una ceremonia).
+ * configuracion/evento, leído una sola vez por ejecución: todas las
+ * invitaciones de la vuelta usan los mismos datos de la ceremonia.
+ */
+var _evento;
+function leerEvento() {
+  if (_evento === undefined) _evento = leerDocumento('configuracion', 'evento');
+  return _evento;
+}
+
+// Documentos que se piden a Firestore en cada página de una consulta.
+var TAMANO_PAGINA = 300;
+
+/**
+ * Ejecuta una consulta estructurada contra Firestore y devuelve TODOS los
+ * documentos encontrados. Se piden por páginas ordenadas por ID, así que no
+ * hay un máximo a partir del cual alguien se quede sin correo.
  *
  * @param {string} coleccion
  * @param {Object|null} filtro  { campo, valor } o null para listar todo
  */
 function consultarQuery(coleccion, filtro) {
-  var consulta = { from: [{ collectionId: coleccion }], limit: 1000 };
-  if (filtro) {
-    consulta.where = {
-      fieldFilter: {
-        field: { fieldPath: filtro.campo },
-        op: 'EQUAL',
-        value: typeof filtro.valor === 'number'
-          ? { integerValue: String(filtro.valor) }
-          : { stringValue: String(filtro.valor) }
-      }
-    };
-  }
-  var respuesta = UrlFetchApp.fetch(BASE + ':runQuery', {
-    method: 'post',
-    headers: cabeceras(),
-    payload: JSON.stringify({ structuredQuery: consulta }),
-    muteHttpExceptions: true
-  });
-  if (respuesta.getResponseCode() !== 200) {
-    throw new Error('Firestore (' + coleccion + '): HTTP ' +
-      respuesta.getResponseCode() + ' ' +
-      respuesta.getContentText().slice(0, 200));
-  }
-  var filas = JSON.parse(respuesta.getContentText());
   var documentos = [];
-  for (var i = 0; i < filas.length; i++) {
-    if (filas[i].document) documentos.push(filas[i].document);
+  var ultimo = null;
+  while (true) {
+    var consulta = {
+      from: [{ collectionId: coleccion }],
+      orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+      limit: TAMANO_PAGINA
+    };
+    if (filtro) {
+      consulta.where = {
+        fieldFilter: {
+          field: { fieldPath: filtro.campo },
+          op: 'EQUAL',
+          value: typeof filtro.valor === 'number'
+            ? { integerValue: String(filtro.valor) }
+            : { stringValue: String(filtro.valor) }
+        }
+      };
+    }
+    // before: false = empieza justo DESPUÉS del último que ya se leyó.
+    if (ultimo) consulta.startAt = { values: [{ referenceValue: ultimo }], before: false };
+
+    var respuesta = UrlFetchApp.fetch(BASE + ':runQuery', {
+      method: 'post',
+      headers: cabeceras(),
+      payload: JSON.stringify({ structuredQuery: consulta }),
+      muteHttpExceptions: true
+    });
+    if (respuesta.getResponseCode() !== 200) {
+      throw new Error('Firestore (' + coleccion + '): HTTP ' +
+        respuesta.getResponseCode() + ' ' +
+        respuesta.getContentText().slice(0, 200));
+    }
+    var pagina = JSON.parse(respuesta.getContentText())
+      .filter(function (fila) { return fila.document; })
+      .map(function (fila) { return fila.document; });
+    documentos = documentos.concat(pagina);
+    if (pagina.length < TAMANO_PAGINA) return documentos;
+    ultimo = pagina[pagina.length - 1].name;
   }
-  return documentos;
 }
 
 /**
@@ -997,6 +1108,8 @@ function actualizarDocumento(coleccion, id, campos) {
     var v = campos[claves[i]];
     if (typeof v === 'number') {
       cuerpo.fields[claves[i]] = { integerValue: String(v) };
+    } else if (typeof v === 'boolean') {
+      cuerpo.fields[claves[i]] = { booleanValue: v };
     } else if (v instanceof Date) {
       cuerpo.fields[claves[i]] = { timestampValue: v.toISOString() };
     } else {
@@ -1027,9 +1140,10 @@ function actualizarDocumento(coleccion, id, campos) {
  * invitado, su graduando y la configuración del evento.
  */
 function datosDeInvitacion(invitado, tipoCorreo) {
-  var graduando = leerDocumento('graduandos',
-    campoDocumento(invitado, 'graduandoId', ''));
-  var evento = leerDocumento('configuracion', 'evento');
+  // Un directivo no viene de parte de ningún graduando.
+  var graduandoId = campoDocumento(invitado, 'graduandoId', '');
+  var graduando = graduandoId ? leerDocumento('graduandos', graduandoId) : null;
+  var evento = leerEvento();
 
   var graduandoNombre = [campoDocumento(graduando, 'nombres', ''),
     campoDocumento(graduando, 'apellidos', '')].join(' ').trim();
@@ -1037,14 +1151,15 @@ function datosDeInvitacion(invitado, tipoCorreo) {
   // La hora depende de la facultad del graduando; si la configuración no
   // tiene hora para esa facultad, se usa la del graduando y, si tampoco
   // hay, "Por confirmar".
-  var facultad = campoDocumento(graduando, 'facultad', '');
+  // (En los directivos la facultad está en su propio registro.)
+  var facultad = campoDocumento(graduando || invitado, 'facultad', '');
   var horas = mapaDocumento(evento, 'horasPorFacultad');
   var hora = horas[facultad] || campoDocumento(graduando, 'horaCeremonia', '');
 
   var esDirectivo = tipoCorreo === 'directivo';
 
   return {
-    invitado: campoDocumento(invitado, 'nombreInvitado', ''),
+    invitado: campoDocumento(invitado, esDirectivo ? 'nombre' : 'nombreInvitado', ''),
     graduando: graduandoNombre,
     programa: campoDocumento(graduando, 'programa', ''),
     ceremonia: 'N.º ' + campoDocumento(evento, 'numeroCeremonia', ''),
@@ -1057,15 +1172,22 @@ function datosDeInvitacion(invitado, tipoCorreo) {
     qr_src: 'cid:qr',
     logos_src: LOGOS_URL,
     birrete_src: BIRRETE_URL,
+    esq_si_src: 'cid:esq_si_src',
+    esq_sd_src: 'cid:esq_sd_src',
+    esq_ii_src: 'cid:esq_ii_src',
+    esq_id_src: 'cid:esq_id_src',
     politica_url: POLITICA_URL,
-    // Enlace a "Mi invitación" con el ID del invitado (solo invitados).
-    enlace_invitacion: (!esDirectivo && invitado && invitado.name)
-      ? MI_INVITACION_URL + '?id=' + invitado.name.split('/').pop()
+    // Al invitado, "Mi invitación"; al directivo, la página donde confirma
+    // (su código solo abre la entrada si confirmó que asiste).
+    enlace_invitacion: invitado && invitado.name
+      ? (esDirectivo ? DIRECTIVOS_URL : MI_INVITACION_URL) + '?id=' + idDe(invitado)
       : '',
+    texto_enlace: esDirectivo ? 'Confirmar mi asistencia' : 'Ver mi invitación en línea',
     motivo: esDirectivo
       ? 'Recibe este mensaje como invitado especial de la Universidad de Santander.'
       : 'Recibe este mensaje porque ' + (graduandoNombre || 'un graduando') +
-        ' lo registró como invitado.',
+        ' lo registró como invitado. Al abrir su invitación o presentar este código' +
+        ' en la entrada, usted autoriza a la UDES a usar sus datos para la ceremonia.',
     titulo_beneficiario: esDirectivo ? 'Invitación especial para' : 'Invitación personal para',
     // En las invitaciones a directivos no se dice "en nombre de": el cargo
     // del directivo va debajo de su nombre.
@@ -1075,7 +1197,7 @@ function datosDeInvitacion(invitado, tipoCorreo) {
     nota_extra: tipoCorreo === 'recordatorio'
       ? 'Le recordamos que la ceremonia es el ' +
         fechaImpresa(evento && evento.fields ? evento.fields.fechaCeremonia : null) + '.'
-      : '',
+      : (esDirectivo ? 'Por favor confirme su asistencia: el código se activa al confirmar.' : ''),
     // Lo que se imprime dentro del QR: nunca el nombre ni el documento.
     codigoAcceso: campoDocumento(invitado, 'codigoQr', '')
   };
@@ -1107,8 +1229,9 @@ function textoPlano(datos) {
     'Su código de acceso es: ' + datos.codigoAcceso,
     'Presente este código al ingresar, impreso o desde su celular.',
     'Es personal y válido para una sola entrada.',
-    datos.enlace_invitacion ? 'Vea su invitación en línea: ' + datos.enlace_invitacion : '',
+    datos.enlace_invitacion ? datos.texto_enlace + ': ' + datos.enlace_invitacion : '',
     '',
+    datos.motivo,
     'Sus datos se tratan según la Ley 1581 de 2012 y se eliminan al terminar' +
       ' el evento.' + (POLITICA_URL ? ' ' + POLITICA_URL : '')
   ];
@@ -1140,12 +1263,17 @@ function enviarInvitacion(destinatario, datos) {
   if (datos.birrete_src === 'cid:birrete') {
     imagenes.birrete = imagenFija(BIRRETE_B64, 'birrete.png');
   }
+  Object.keys(ESQUINAS).forEach(function (marca) {
+    if (datos[marca] === 'cid:' + marca) {
+      imagenes[marca] = imagenFija(ESQUINAS_B64[ESQUINAS[marca]], ESQUINAS[marca] + '.png');
+    }
+  });
   var opciones = {
     htmlBody: html,
     name: REMITENTE,
     inlineImages: imagenes
   };
-  GmailApp.sendEmail(destinatario, asunto, textoPlano(datos), opciones);
+  MailApp.sendEmail(destinatario, asunto, textoPlano(datos), opciones);
 }
 
 /**
@@ -1153,7 +1281,7 @@ function enviarInvitacion(destinatario, datos) {
  * no es una invitación individual, solo el mensaje que escribió el admin.
  */
 function enviarCampana(destinatario, solicitud) {
-  GmailApp.sendEmail(destinatario, campoDocumento(solicitud, 'titulo', ''), '', {
+  MailApp.sendEmail(destinatario, campoDocumento(solicitud, 'titulo', ''), '', {
     htmlBody:
       '<div style="font-family:Georgia,serif;font-size:15px;line-height:22px;color:#3B4252;">' +
       escaparHtml(campoDocumento(solicitud, 'mensaje', '')).replace(/\n/g, '<br>') +
@@ -1228,23 +1356,53 @@ function esFaltaDeCuota(error) {
   return /too many times|demasiadas veces/i.test(String(error && error.message || error));
 }
 
+/** ID de un documento a partir de su ruta completa. */
+function idDe(doc) {
+  return doc.name.split('/').pop();
+}
+
 /**
- * Procesa TODAS las solicitudes pendientes de la app. Se marca cada una como
- * 'en_proceso' ANTES de enviar para que dos disparos seguidos no manden el
- * mismo correo dos veces.
+ * Solicitudes que toca atender: las 'pendiente' y las que quedaron a medias
+ * porque Google cortó la ejecución (se fue la red, pasaron los 6 minutos).
+ * enviarCorreos() usa un candado, así que mientras corre esta función no hay
+ * otra vuelta activa: una 'en_proceso' que aparezca aquí está abandonada.
+ */
+function solicitudesPorAtender() {
+  var abandonadas = [];
+  buscarPor('solicitudes_correo', 'estado', 'en_proceso').forEach(function (s) {
+    if (campoDocumento(s, 'reanudable', false)) {
+      // Se sabe a quién ya le llegó (`enviadosA`): se retoma desde ahí.
+      abandonadas.push(s);
+      return;
+    }
+    // Versión anterior del servidor: no guardaba a quién le había llegado y
+    // retomarla repetiría correos. Se cierra; con 0 enviados queda en 'error'
+    // y el administrador decide si la reintenta desde Notificaciones.
+    var enviados = Number(campoDocumento(s, 'enviados', 0)) || 0;
+    actualizarDocumento('solicitudes_correo', idDe(s),
+      { estado: enviados > 0 ? 'terminada' : 'error' });
+  });
+  return abandonadas.concat(buscarPor('solicitudes_correo', 'estado', 'pendiente'));
+}
+
+/**
+ * Procesa las solicitudes de la app. Después de cada correo se guarda a quién
+ * le llegó, para que retomar una solicitud (por cuota, por tiempo o porque
+ * Google cortó la ejecución) no le repita el correo a nadie.
  */
 function enviarSolicitudesPendientes() {
-  var pendientes = buscarPor('solicitudes_correo', 'estado', 'pendiente');
+  var pendientes = solicitudesPorAtender();
   Logger.log('Solicitudes pendientes: ' + pendientes.length);
 
   var sinCuota = false;
-  for (var i = 0; i < pendientes.length && !sinCuota; i++) {
+  for (var i = 0; i < pendientes.length && !sinCuota && !sinTiempo(); i++) {
     var solicitud = pendientes[i];
-    var id = solicitud.name.split('/').pop();
+    var id = idDe(solicitud);
     var tipo = campoDocumento(solicitud, 'tipo', 'campana');
 
     try {
-      actualizarDocumento('solicitudes_correo', id, { estado: 'en_proceso' });
+      actualizarDocumento('solicitudes_correo', id,
+        { estado: 'en_proceso', reanudable: true });
 
       // Una campaña más grande que la cuota diaria sale por partes: en
       // `enviadosA` queda a quién ya le llegó (IDs separados por comas) y al
@@ -1265,7 +1423,7 @@ function enviarSolicitudesPendientes() {
         var destino = destinatarios[j];
         var clave = destino.id || destino.correo;
         if (yaEnviados[clave]) continue;
-        if (sinCuota) { faltan++; continue; }
+        if (sinCuota || sinTiempo()) { faltan++; continue; }
         try {
           if (tipo === 'campana') {
             enviarCampana(destino.correo, solicitud);
@@ -1283,8 +1441,6 @@ function enviarSolicitudesPendientes() {
             }
             enviarInvitacion(destino.correo, datos);
           }
-          enviados++;
-          yaEnviados[clave] = true;
         } catch (errorEnvio) {
           if (esFaltaDeCuota(errorEnvio)) {
             // Sin cuota, los demás también fallarían: se para aquí.
@@ -1295,14 +1451,26 @@ function enviarSolicitudesPendientes() {
           }
           // Un destinatario mal escrito no debe frenar a los demás: se sigue
           // con el siguiente y al final se guarda lo que sí se pudo mandar.
+          // En el registro va solo el ID, no el correo de la persona.
           omitidos++;
-          Logger.log('Fallo al enviar a ' + destino.correo + ': ' + errorEnvio);
+          Logger.log('Fallo al enviar al invitado ' + destino.id + ': ' + errorEnvio);
+          continue;
+        }
+
+        enviados++;
+        yaEnviados[clave] = true;
+        try {
+          actualizarDocumento('solicitudes_correo', id,
+            { enviados: enviados, enviadosA: Object.keys(yaEnviados).join(',') });
+        } catch (errorAvance) {
+          // El correo ya salió; el avance se vuelve a guardar con el siguiente.
+          Logger.log('No se pudo guardar el avance de ' + id + ': ' + errorAvance);
         }
       }
 
       if (faltan > 0) {
-        // Se acabó la cuota: vuelve a 'pendiente' con lo que ya salió, y la
-        // siguiente vuelta con cuota sigue desde ahí.
+        // Se acabó la cuota o el tiempo: vuelve a 'pendiente' con lo que ya
+        // salió, y la siguiente vuelta sigue desde ahí.
         actualizarDocumento('solicitudes_correo', id, {
           estado: 'pendiente',
           enviados: enviados,
@@ -1311,20 +1479,20 @@ function enviarSolicitudesPendientes() {
         continue;
       }
 
-      var estado = enviados > 0 && omitidos === 0
-        ? 'terminada'
-        : (enviados > 0 ? 'en_proceso' : 'error');
+      // Con algún correo enviado la solicitud terminó, aunque a otros no se
+      // les pudiera mandar: `omitidos` dice a cuántos y la app lo muestra.
       actualizarDocumento('solicitudes_correo', id, {
-        estado: estado,
-        enviados: enviados
+        estado: enviados > 0 ? 'terminada' : 'error',
+        enviados: enviados,
+        omitidos: omitidos
       });
     } catch (error) {
       Logger.log('Fallo la solicitud ' + id + ': ' + error);
       try {
         actualizarDocumento('solicitudes_correo', id, { estado: 'error' });
       } catch (ignorada) {
-        // Nada más que hacer: el intento queda registrado en el registro de
-        // ejecuciones de Apps Script.
+        // Sin conexión con Firestore: queda 'en_proceso' y se retoma en la
+        // siguiente vuelta.
       }
     }
   }
@@ -1341,7 +1509,7 @@ function enviarEnlacesRegistro() {
   var pendientes = buscarPor('graduandos', 'correoRegistro', 'pendiente');
   Logger.log('Graduandos esperando enlace de registro: ' + pendientes.length);
 
-  for (var i = 0; i < pendientes.length; i++) {
+  for (var i = 0; i < pendientes.length && !sinTiempo(); i++) {
     var graduando = pendientes[i];
     var id = graduando.name.split('/').pop();
     var correo = campoDocumento(graduando, 'correo', '');
@@ -1349,7 +1517,7 @@ function enviarEnlacesRegistro() {
       campoDocumento(graduando, 'apellidos', '')].join(' ').trim();
 
     if (!correo) {
-      actualizrEstadoRegistro(id, 'error');
+      actualizarEstadoRegistro(id, 'error');
       continue;
     }
 
@@ -1357,7 +1525,7 @@ function enviarEnlacesRegistro() {
       // Correo con el diseño de la invitación y el enlace CON el ID del
       // graduando (antes iba sin ?id= y la página decía "Enlace inválido").
       enviarCorreoRegistro(correo, datosDeRegistro(graduando));
-      actualizrEstadoRegistro(id, 'enviado');
+      actualizarEstadoRegistro(id, 'enviado');
     } catch (error) {
       if (esFaltaDeCuota(error)) {
         // Se queda en 'pendiente' y sale en la siguiente vuelta con cuota.
@@ -1365,13 +1533,13 @@ function enviarEnlacesRegistro() {
         break;
       }
       Logger.log('Fallo el enlace de registro de ' + id + ': ' + error);
-      actualizrEstadoRegistro(id, 'error');
+      actualizarEstadoRegistro(id, 'error');
     }
   }
 }
 
 /** Marca el estado del correo de registro de un graduando. */
-function actualizrEstadoRegistro(graduandoId, estado) {
+function actualizarEstadoRegistro(graduandoId, estado) {
   // Se usa PATCH con máscara para no pisar los demás campos del graduando.
   actualizarDocumento('graduandos', graduandoId, { correoRegistro: estado });
 }
@@ -1421,46 +1589,91 @@ function codigoInvitadoLibre() {
  * tocan (esos los envía el administrador).
  */
 function enviarInvitacionesNuevas() {
-  var pendientes = buscarPor('invitados', 'estado', 'pendiente');
-  var nuevos = pendientes.filter(function (inv) {
+  var nuevos = buscarPor('invitados', 'estado', 'pendiente').filter(function (inv) {
+    if (campoDocumento(inv, 'confirmacion', '') === 'rechazado') return false;
     return !campoDocumento(inv, 'codigoQr', '') ||
       campoDocumento(inv, 'correoAuto', '') === 'pendiente';
   });
   Logger.log('Invitados registrados en la web por atender: ' + nuevos.length);
 
-  for (var i = 0; i < nuevos.length; i++) {
+  // Primero los códigos, para todos. No gastan cuota de correos, así que
+  // aunque hoy no se pueda mandar ni uno más, el enlace que se comparte por
+  // WhatsApp ya muestra el QR. Se guardan antes del envío: si el correo
+  // falla, el reintento usa el mismo código.
+  var conCorreo = [];
+  for (var i = 0; i < nuevos.length && !sinTiempo(); i++) {
     var inv = nuevos[i];
-    var id = inv.name.split('/').pop();
     var correo = campoDocumento(inv, 'correoInvitado', '');
     try {
-      if (!correo) {
-        // Invitado sin correo (registrado solo con celular): igual necesita
-        // su código para entrar. El graduando le manda el enlace de "Mi
-        // invitación" por WhatsApp desde la página; aquí no se envía nada.
-        if (!campoDocumento(inv, 'codigoQr', '')) {
-          actualizarDocumento('invitados', id,
-            { codigoQr: codigoInvitadoLibre(), correoAuto: 'sin_correo' });
-        }
-        continue;
-      }
-      var codigo = campoDocumento(inv, 'codigoQr', '');
-      if (!codigo) {
-        codigo = codigoInvitadoLibre();
-        // Primero se guarda el código; así, si el correo falla, el invitado
-        // no se queda sin código ni recibe uno distinto en el reintento.
-        actualizarDocumento('invitados', id,
-          { codigoQr: codigo, correoAuto: 'pendiente' });
+      if (!campoDocumento(inv, 'codigoQr', '')) {
+        var codigo = codigoInvitadoLibre();
+        actualizarDocumento('invitados', idDe(inv),
+          { codigoQr: codigo, correoAuto: correo ? 'pendiente' : 'sin_correo' });
         inv.fields.codigoQr = { stringValue: codigo };
       }
-      enviarInvitacion(correo, datosDeInvitacion(inv, 'invitacion'));
-      actualizarDocumento('invitados', id,
-        { estado: 'enviado', correoAuto: 'enviado', fechaEnvio: new Date() });
+      if (correo) conCorreo.push(inv);
+    } catch (error) {
+      Logger.log('No se pudo asignar el código de ' + idDe(inv) + ': ' + error);
+    }
+  }
+
+  // Después, los correos.
+  for (var j = 0; j < conCorreo.length && !sinTiempo(); j++) {
+    var invitado = conCorreo[j];
+    var id = idDe(invitado);
+    try {
+      enviarInvitacion(campoDocumento(invitado, 'correoInvitado', ''),
+        datosDeInvitacion(invitado, 'invitacion'));
     } catch (error) {
       Logger.log('Fallo con el invitado ' + id + ': ' + error);
       // Sin cuota no tiene sentido seguir: queda con correoAuto 'pendiente'
       // y se reintenta con el mismo código en la siguiente vuelta.
       if (esFaltaDeCuota(error)) break;
+      var intentos = (Number(campoDocumento(invitado, 'intentosCorreo', 0)) || 0) + 1;
+      try {
+        actualizarDocumento('invitados', id, {
+          intentosCorreo: intentos,
+          correoAuto: intentos >= MAX_INTENTOS ? 'error' : 'pendiente'
+        });
+      } catch (ignorada) { /* se reintenta en la siguiente vuelta */ }
+      continue;
     }
+    try {
+      actualizarDocumento('invitados', id,
+        { estado: 'enviado', correoAuto: 'enviado', fechaEnvio: new Date() });
+    } catch (error) {
+      Logger.log('Se envió pero no se pudo marcar a ' + id + ': ' + error);
+    }
+  }
+}
+
+// ─────────────────── Flujo 4: invitaciones a directivos ───────────────────
+
+/**
+ * Manda la invitación a los directivos con `correoInvitacion: 'pendiente'`. La
+ * app lo pone así al agregarlos y al tocar "Enviar invitación"; aquí queda en
+ * 'enviado' o 'error', que es lo que muestra la pantalla Directivos.
+ */
+function enviarInvitacionesDirectivos() {
+  var pendientes = buscarPor('directivos', 'correoInvitacion', 'pendiente');
+  Logger.log('Directivos esperando invitación: ' + pendientes.length);
+
+  for (var i = 0; i < pendientes.length && !sinTiempo(); i++) {
+    var directivo = pendientes[i];
+    var id = idDe(directivo);
+    var correo = campoDocumento(directivo, 'correo', '');
+    var estado = 'enviado';
+    try {
+      if (!correo || !campoDocumento(directivo, 'codigoQr', '')) {
+        throw new Error('le falta el correo o el código');
+      }
+      enviarInvitacion(correo, datosDeInvitacion(directivo, 'directivo'));
+    } catch (error) {
+      Logger.log('Fallo la invitación del directivo ' + id + ': ' + error);
+      if (esFaltaDeCuota(error)) break; // sigue pendiente
+      estado = 'error';
+    }
+    actualizarDocumento('directivos', id, { correoInvitacion: estado });
   }
 }
 
@@ -1471,13 +1684,33 @@ function enviarInvitacionesNuevas() {
  * automáticos → agregar despachador → ejecutar enviarCorreos.
  */
 function enviarCorreos() {
-  enviarSolicitudesPendientes();
-  enviarEnlacesRegistro();
-  // Invitados registrados en la página: se les asigna el código (con o sin
-  // correo) y, si tienen correo, se les manda la invitación. Va activado:
-  // sin esto, quien se registra en la web nunca recibe código y el enlace
-  // de WhatsApp se queda en "Aún no está lista".
-  enviarInvitacionesNuevas();
+  // Si la vuelta anterior todavía está corriendo, esta no hace nada: dos a la
+  // vez mandarían el mismo correo dos veces.
+  var candado = LockService.getScriptLock();
+  if (!candado.tryLock(1000)) {
+    Logger.log('Otra vuelta sigue en curso; esta se salta.');
+    return;
+  }
+  try {
+    // Cada flujo va por separado: si uno falla, los demás siguen.
+    [
+      // Invitados registrados en la página: se les asigna el código (con o
+      // sin correo) y, si tienen correo, se les manda la invitación. Va
+      // primero porque sin código nadie puede entrar.
+      enviarInvitacionesNuevas,
+      enviarInvitacionesDirectivos,
+      enviarEnlacesRegistro,
+      enviarSolicitudesPendientes
+    ].forEach(function (flujo) {
+      try {
+        flujo();
+      } catch (error) {
+        Logger.log('Fallo un flujo de correos: ' + error);
+      }
+    });
+  } finally {
+    candado.releaseLock();
+  }
 }
 
 /** Añade el menú "Apolo UDES" dentro del editor de Apps Script. */
@@ -1496,10 +1729,10 @@ function onOpen() {
  * verdad.
  *
  * El correo sale del diálogo si el proyecto está enlazado a una hoja de
- * cálculo; en un proyecto suelto se toma de la constante CORREO_PRUEBA.
+ * cálculo; en un proyecto suelto se toma de la propiedad CORREO_PRUEBA.
  */
 function enviarPruebaInvitacion() {
-  var correo = CORREO_PRUEBA;
+  var correo = '';
   try {
     var ui = SpreadsheetApp.getUi();
     var respuesta = ui.prompt(
@@ -1509,12 +1742,10 @@ function enviarPruebaInvitacion() {
     if (respuesta.getSelectedButton() !== ui.Button.OK) return;
     correo = respuesta.getResponseText().trim();
   } catch (sinInterfaz) {
-    // Proyecto suelto (sin hoja de cálculo): se usa la constante.
+    // Proyecto suelto (sin hoja de cálculo): se usa la propiedad.
+    correo = correoDePrueba();
   }
-  if (!correo || correo === 'tucorreo@gmail.com') {
-    throw new Error('Pon tu correo en la constante CORREO_PRUEBA y vuelve a ' +
-      'ejecutar enviarPruebaInvitacion.');
-  }
+  if (!correo) throw new Error('No se escribió ningún correo.');
 
   var datos = {
     invitado: 'Invitado de Prueba',
@@ -1528,7 +1759,13 @@ function enviarPruebaInvitacion() {
     qr_src: 'cid:qr',
     logos_src: LOGOS_URL,
     birrete_src: BIRRETE_URL,
+    esq_si_src: 'cid:esq_si_src',
+    esq_sd_src: 'cid:esq_sd_src',
+    esq_ii_src: 'cid:esq_ii_src',
+    esq_id_src: 'cid:esq_id_src',
     politica_url: POLITICA_URL,
+    enlace_invitacion: MI_INVITACION_URL,
+    texto_enlace: 'Ver mi invitación en línea',
     motivo: 'Recibe este mensaje porque Graduando de Prueba lo registró como invitado.',
     titulo_beneficiario: 'Invitación personal para',
     en_nombre_de: 'en nombre de Graduando de Prueba',
@@ -1538,8 +1775,7 @@ function enviarPruebaInvitacion() {
   };
 
   enviarInvitacion(correo, datos);
-  Logger.log('Invitación de prueba enviada a ' + correo +
-    '. Revisa Gmail web, el celular y Outlook.');
+  Logger.log('Invitación de prueba enviada. Revisa Gmail web, el celular y Outlook.');
 }
 
 // ───────────────────────────── Pruebas ────────────────────────────────────

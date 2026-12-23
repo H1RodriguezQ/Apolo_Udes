@@ -8,6 +8,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../providers/app_provider.dart';
+import '../../core/planeador_correos.dart';
+import '../widgets/common/dos_pasos.dart';
 import '../widgets/common/selector_tema.dart';
 
 class ConfiguracionScreen extends StatefulWidget {
@@ -361,6 +363,27 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
     if (fecha != null) setState(() => _cierreRegistro = fecha);
   }
 
+  /// Fechas límite para que Gmail alcance a mandar todos los correos.
+  Widget _planCorreos(AppProvider provider) {
+    if (_fechaCeremonia == null || provider.totalGraduandos == 0) return const SizedBox.shrink();
+    final plan = PlanCorreos.calcular(
+      graduandos: provider.totalGraduandos,
+      directivos: provider.totalDirectivos,
+      ceremonia: _fechaCeremonia!,
+    );
+    final f = DateFormat("d 'de' MMMM", 'es_CO');
+    final tarde = _cierreRegistro == null || _cierreRegistro!.isAfter(plan.cierreMaximo);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        'Gmail manda unos $correosPorDia correos al día. Para que lleguen todos, importe a los graduandos a más '
+        'tardar el ${f.format(plan.envioMaximo)} y cierre el registro a más tardar el ${f.format(plan.cierreMaximo)}.'
+        '${tarde ? ' Con la fecha de arriba, algunas invitaciones podrían no salir a tiempo.' : ''}',
+        style: AppTextStyles.bodySmall.copyWith(height: 1.5, color: tarde ? AppColors.warningText : null),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
@@ -443,6 +466,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
               ],
             ),
           ),
+          _planCorreos(provider),
           const SizedBox(height: 14),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,7 +474,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
               Expanded(
                 child: CampoConEtiqueta(
                   etiqueta: 'Tiempo para registrar invitados',
-                  nota: '(desde que el graduando abre su enlace)',
+                  nota: '(desde que toca Empezar)',
                   campo: DropdownButtonFormField<int>(
                     initialValue: _minutosRegistro,
                     items: [
@@ -542,6 +566,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
     );
 
     const apariencia = _Bloque(titulo: 'Apariencia', child: SelectorTema());
+    const dosPasos = _Bloque(titulo: 'Verificación en dos pasos de su cuenta', child: PanelDosPasos());
 
     final usuarios = _Bloque(
       titulo: 'Usuarios',
@@ -597,7 +622,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
           const SizedBox(height: 10),
           Text(
             'Por seguridad este borrado no se hace desde la tablet: lo hace el administrador desde el computador '
-            'con el script deploy/limpieza.js.',
+            'con el script admin-scripts/fin-ceremonia.js.',
             style: AppTextStyles.bodySmall.copyWith(height: 1.5),
           ),
           const SizedBox(height: 10),
@@ -617,7 +642,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
     );
 
     final izquierda = Column(children: [ceremonia, const SizedBox(height: 20), horario, const SizedBox(height: 20), apariencia]);
-    final derecha = Column(children: [usuarios, const SizedBox(height: 20), finalizar]);
+    final derecha = Column(children: [dosPasos, const SizedBox(height: 20), usuarios, const SizedBox(height: 20), finalizar]);
 
     return PantallaApolo(
       desplazable: true,

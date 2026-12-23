@@ -1,9 +1,14 @@
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../models/models.dart';
 
 class FirestoreService {
-  static final _db = FirebaseFirestore.instance;
+  /// Solo para pruebas: una base en memoria en lugar de la real.
+  @visibleForTesting
+  static FirebaseFirestore? baseDePrueba;
+
+  static FirebaseFirestore get _db => baseDePrueba ?? FirebaseFirestore.instance;
 
   static CollectionReference get _graduandos => _db.collection('graduandos');
   static CollectionReference get _invitados => _db.collection('invitados');
@@ -160,6 +165,11 @@ class FirestoreService {
         cupos[n] = usadoPor;
       }
 
+      // El espejo público también se lee AQUÍ: Firestore exige que todas las
+      // lecturas de una transacción vayan antes de la primera escritura. Al
+      // final, después de escribir, la anulación fallaba siempre.
+      final pub = await tx.get(_graduandosPublico.doc(graduandoId));
+
       // Se cierran los huecos: cada cupo existente baja al primer número
       // libre, en orden.
       final numeros = cupos.keys.toList()..sort();
@@ -197,7 +207,6 @@ class FirestoreService {
 
       // El contador público queda en el número REAL de cupos ocupados; es lo
       // que la página pública usa para decir cuántos cupos siguen libres.
-      final pub = await tx.get(_graduandosPublico.doc(graduandoId));
       if (pub.exists) {
         tx.update(_graduandosPublico.doc(graduandoId), {'cuposUsados': ocupados});
       }

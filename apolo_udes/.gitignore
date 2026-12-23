@@ -25,7 +25,6 @@ migrate_working_dir/
 
 # Flutter/Dart/Pub related
 # Libraries should not include pubspec.lock, per https://dart.dev/guides/libraries/private-files#pubspeclock.
-/pubspec.lock
 **/doc/api/
 .dart_tool/
 .flutter-plugins
@@ -55,3 +54,11 @@ app.*.map.json
 # "flutter build web --release" y se copia aqui antes de "firebase deploy".
 # No se versiona porque es artefacto de compilacion, igual que /build/.
 /hosting/
+
+# Lista que genera deploy/limpieza.js: trae los ID de los invitados, y con el
+# ID se abre su invitacion. No se sube.
+/deploy/lista-borrar.json
+lista-borrar.json
+
+# Lo generan las pruebas de las paginas (web-tests/preparar.mjs).
+/firebase.pruebas.json

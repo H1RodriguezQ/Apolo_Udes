@@ -309,8 +309,8 @@ Future<void> _enviarInvitacionEmail(BuildContext context, Directivo d) async {
       SnackBar(
         backgroundColor: exito ? AppColors.success : AppColors.error,
         content: Text(exito
-            ? '✅ Invitación enviada exitosamente a ${d.correo}'
-            : '❌ Falló el envío del correo electrónico.'),
+            ? 'Invitación en cola: sale en unos minutos a ${d.correo}'
+            : 'No se pudo programar el correo. Revise la conexión e intente de nuevo.'),
       ),
     );
   }
@@ -384,7 +384,14 @@ class _DirectivoDialogState extends State<_DirectivoDialog> {
     setState(() => _guardando = true);
 
     if (isEditing) {
-      await provider.editarDirectivo(directivo);
+      // Si Firestore falla, se avisa y el diálogo sigue abierto con los datos.
+      try {
+        await provider.editarDirectivo(directivo);
+      } catch (e) {
+        if (mounted) setState(() => _guardando = false);
+        _mostrarError(messenger, 'No se guardaron los cambios: $e');
+        return;
+      }
       // El metodo original no guarda el estado; se guarda aqui.
       try {
         await FirebaseFirestore.instance
@@ -405,7 +412,13 @@ class _DirectivoDialogState extends State<_DirectivoDialog> {
       navigator.pop();
       _mostrarExito(messenger, 'Directivo actualizado');
     } else {
-      await provider.agregarDirectivo(directivo);
+      try {
+        await provider.agregarDirectivo(directivo);
+      } catch (e) {
+        if (mounted) setState(() => _guardando = false);
+        _mostrarError(messenger, 'No se guardó el directivo: $e');
+        return;
+      }
       final autor = provider.usuarioActual;
       if (autor != null) {
         UsuariosService.auditar(autor,

@@ -7,15 +7,17 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mobile_scanner/mobile_scanner.dart' show MobileScannerPlatform;
 import 'firebase_options.dart';
 import 'core/theme/app_theme.dart';
 import 'data/services/database_service.dart';
 import 'providers/app_provider.dart';
 import 'providers/theme_provider.dart';
+import 'presentation/screens/auth/bloqueo_requerido.dart';
 import 'presentation/screens/auth/login_screen.dart';
 import 'presentation/screens/home_screen.dart';
 
-void main() async {
+Future<void> main() async {
   // Asegura la inicialización de los bindings de Flutter antes de llamadas asíncronas
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -58,6 +60,12 @@ void main() async {
     } catch (e) {
       debugPrint('App Check no se pudo activar: $e');
     }
+  }
+
+  // El lector de QR de la versión web se sirve desde la propia página, no
+  // desde unpkg.com: así nadie lo puede cambiar desde afuera.
+  if (kIsWeb) {
+    MobileScannerPlatform.instance.setBarcodeLibraryScriptUrl('js/zxing.min.js');
   }
 
   // En la web la sesión dura solo mientras la pestaña esté abierta: al
@@ -145,7 +153,7 @@ class ApoloUdesApp extends StatelessWidget {
           locale: const Locale('es', 'CO'),
 
           // Widget raíz que evalúa el estado de la sesión
-          home: const _AppRoot(),
+          home: const BloqueoRequerido(child: _AppRoot()),
         ),
       ),
     );

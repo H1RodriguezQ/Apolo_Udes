@@ -18,7 +18,10 @@
 //     `solicitudes_correo`: cuentas, configuración del evento y bitácora.
 //
 // IMPORTANTE: el borrado es IRREVERSIBLE. Copia de seguridad recomendada antes:
-//   gcloud firestore export gs://<bucket>/backup
+//   node ../admin-scripts/respaldo.js
+//
+// Esto es para datos de PRUEBA. Al terminar una ceremonia de verdad se usa
+// admin-scripts/fin-ceremonia.js, que borra también directivos y correos.
 // ===========================================================================
 
 const fs = require('fs');

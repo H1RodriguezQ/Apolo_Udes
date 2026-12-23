@@ -1,16 +1,37 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
+import 'dart:math';
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart' show MultiFactorResolver;
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/app_constants.dart';
 import '../core/validators/validadores_graduando.dart';
 import '../data/models/models.dart';
 import '../data/services/database_service.dart';
 import '../data/services/firestore_service.dart';
 import '../data/services/auth_service.dart';
+import '../data/services/cierre_jornada_service.dart';
+import '../data/services/puertas_service.dart';
 import '../data/services/usuarios_service.dart';
+
+/// Respuesta al pedir un código para dejar entrar a alguien.
+enum ResultadoReserva { libre, usado, otraEntrada, sinRespuesta }
+
+/// Lo que ve el operador cuando no puede decidir él: a dónde enviar a la persona.
+class AvisoLectura {
+  final String titulo;
+  final String detalle;
+  const AvisoLectura(this.titulo, this.detalle);
+
+  AvisoLectura.otraEntrada(String punto, {required bool mismaEntrada})
+      : titulo = mismaEntrada ? 'Use la otra tablet' : 'Vaya a la $punto',
+        detalle = mismaEntrada
+            ? 'Sin internet solo valida la tablet principal de esta entrada.'
+            : 'Mientras falla el internet, esta familia entra solo por la $punto.';
+}
 
 class AppProvider extends ChangeNotifier {
   bool _isAuthenticated = false;
@@ -58,7 +79,15 @@ class AppProvider extends ChangeNotifier {
   }
 
   // Lee de configuracion/evento lo que la app necesita apenas inicia sesión.
+  DateTime? _fechaCeremonia;
+  DateTime? get fechaCeremonia => _fechaCeremonia;
+
   void _leerAjustesEvento(Map<String, dynamic>? datos) {
+    final fecha = datos?['fechaCeremonia'];
+    if (fecha is Timestamp && fecha.toDate() != _fechaCeremonia) {
+      _fechaCeremonia = fecha.toDate();
+      notifyListeners();
+    }
     final aforo = datos?['aforoDisponible'];
     if (aforo is int && aforo > 0 && aforo != _aforoDisponible) {
       _aforoDisponible = aforo;
@@ -115,6 +144,11 @@ class AppProvider extends ChangeNotifier {
   int get totalInvitaciones => _invitaciones.length;
   int get totalConfirmaciones =>
       _confirmaciones.where((c) => c.estado == EstadoConfirmacion.confirmado).length;
+  /// Correos que todavía no salen: enlaces de registro, invitaciones y directivos.
+  int get correosEnCola =>
+      _graduandos.where((g) => g.correoRegistro == 'pendiente').length +
+      _invitaciones.where((i) => i.correoEnCola).length +
+      _directivos.where((d) => d.correoInvitacion == 'pendiente').length;
   int get totalDirectivos => _directivos.length;
   int get directivosConfirmados =>
       _directivos.where((d) => d.estado == EstadoDirectivo.confirmado).length;
@@ -124,30 +158,50 @@ class AppProvider extends ChangeNotifier {
   // puede escribir (reglas de Firestore). El cliente no lo elige.
   // Devuelve null si el inicio de sesion fue correcto, o el mensaje de error.
   Future<String?> login(String correo, String password) async {
+    _faltaCodigo = null;
     try {
-      final usuario = await AuthService.iniciarSesion(correo, password);
-      _isAuthenticated = true;
-      _usuarioActual = usuario;
-      _selectedIndex = 0;
+      await _abrirSesion(await AuthService.iniciarSesion(correo, password));
+      return null;
+    } on FaltaCodigoException catch (e) {
+      _faltaCodigo = e.pendiente;
       notifyListeners();
-      _escucharGraduandosFirestore();
-      _escucharEstadoConexion();
-      _cargarUsuariosFirestore();
-      _escucharInvitacionesFirestore();
-      _escucharConfirmacionesFirestore();
-      _escucharDirectivosFirestore();
-      _escucharSolicitudesCorreo();
-      await _cargarValidacionesDelDia();
       return null;
     } on AuthException catch (e) {
       return e.mensaje;
     }
   }
 
+  // Verificación en dos pasos: la contraseña ya se aceptó y falta el código.
+  MultiFactorResolver? _faltaCodigo;
+  bool get faltaCodigo => _faltaCodigo != null;
+
+  Future<String?> loginConCodigo(String codigo) async {
+    final pendiente = _faltaCodigo;
+    if (pendiente == null) return 'Escriba de nuevo su contraseña.';
+    try {
+      await _abrirSesion(await AuthService.terminarConCodigo(pendiente, codigo));
+      return null;
+    } on AuthException catch (e) {
+      return e.mensaje;
+    }
+  }
+
+  void cancelarCodigo() {
+    _faltaCodigo = null;
+    notifyListeners();
+  }
+
   // Restaura la sesion al abrir la aplicacion, si el token sigue vigente.
   Future<void> restaurarSesion() async {
+    // Al salir se vuelve a esta pantalla antes de que Firebase termine de
+    // cerrar la sesión: sin esperar, se intentaba reabrir la que se está cerrando.
+    await _salida;
     final usuario = await AuthService.sesionActual();
-    if (usuario == null) return;
+    if (usuario != null) await _abrirSesion(usuario);
+  }
+
+  Future<void> _abrirSesion(Usuario usuario) async {
+    _faltaCodigo = null;
     _isAuthenticated = true;
     _usuarioActual = usuario;
     _selectedIndex = 0;
@@ -159,11 +213,13 @@ class AppProvider extends ChangeNotifier {
     _escucharConfirmacionesFirestore();
     _escucharDirectivosFirestore();
     _escucharSolicitudesCorreo();
+    await _iniciarPuertas();
     await _cargarValidacionesDelDia();
   }
 
   // Perfiles de usuario para mostrar en la interfaz.
   Future<void> _cargarUsuariosFirestore() async {
+    if (!isAdmin) return; // las reglas solo le dejan ver la lista al admin
     try {
       final snap = await FirebaseFirestore.instance.collection('usuarios').get();
       _usuarios = snap.docs.map((doc) {
@@ -192,39 +248,59 @@ class AppProvider extends ChangeNotifier {
   /// Firestore (hoy), de lo validado sin conexión y de los confirmados.
   int get accesosHoy => _codigosUsados.length;
 
-  /// Cierre de la jornada (fin de turno). Deja constancia en la bitácora de
-  /// cuántos accesos se llevaron hoy, cierra la sesión y borra los datos
-  /// personales que quedaron guardados en esta tablet. En el servidor no se
-  /// borra nada: `validaciones` guarda el histórico del día y Firestore sigue
-  /// siendo la fuente de verdad.
-  Future<void> cerrarJornada() async {
+  /// Cierre de la jornada (fin de turno). Espera a que todas las lecturas
+  /// hechas sin internet lleguen al servidor, deja constancia en la bitácora,
+  /// cierra la sesión y borra los datos personales que quedaron guardados en
+  /// esta tablet. Si no hay internet NO hace nada: borrar la caché borraría
+  /// también las entradas que todavía no han subido.
+  Future<ResultadoCierre> cerrarJornada() {
     final autor = _usuarioActual;
     final accesos = _codigosUsados.length;
-    if (autor != null) {
-      // Antes de cerrar sesión: la auditoría necesita el token vigente.
-      await UsuariosService.auditar(
-        autor,
-        'Cerró la jornada con $accesos acceso(s) validado(s)',
-        tipo: 'jornada',
-        detalle: 'Cierre de turno; datos locales de la tablet borrados',
-      );
-    }
-    logout();
-    await _borrarDatosLocales();
+    final db = FirebaseFirestore.instance;
+    return ejecutarCierreJornada(
+      // En la web no quedan datos en disco, pero sí puede haber escrituras en
+      // camino, así que la comprobación es la misma.
+      consultarServidor: () => db
+          .collection('configuracion')
+          .doc('evento')
+          .get(const GetOptions(source: Source.server)),
+      esperarPendientes: db.waitForPendingWrites,
+      auditar: () async {
+        if (autor == null) return;
+        // Sus familias pueden entrar por la otra entrada desde ya.
+        await _puertas?.soltar();
+        // Antes de cerrar sesión: la auditoría necesita el token vigente.
+        await UsuariosService.auditar(
+          autor,
+          'Cerró la jornada con $accesos acceso(s) validado(s)',
+          tipo: 'jornada',
+          detalle: 'Cierre de turno; datos locales de la tablet borrados',
+        );
+      },
+      cerrarSesion: () {
+        logout();
+        return _salida;
+      },
+      borrarDatos: _borrarDatosLocales,
+    );
   }
 
   /// Borra lo que la tablet guardó en disco durante la jornada: la copia de
   /// graduandos en SQLite y la caché de Firestore (invitados con nombre,
   /// cédula y correo). Antes esos datos quedaban en la tablet aunque se
   /// cerrara la sesión, y cualquiera que la tomara después podía leerlos.
-  Future<void> _borrarDatosLocales() async {
+  ///
+  /// Devuelve false si algo no se pudo borrar, para avisarlo.
+  Future<bool> _borrarDatosLocales() async {
     _graduandos = [];
     _directivos = [];
     notifyListeners();
-    if (kIsWeb) return; // en la web la sesión ya no guarda datos en disco
+    if (kIsWeb) return true; // en la web la sesión ya no guarda datos en disco
+    var borrado = true;
     try {
       await DatabaseService.instance.deleteAllGraduandos();
     } catch (e) {
+      borrado = false;
       debugPrint('No se pudo borrar SQLite: $e');
     }
     try {
@@ -233,12 +309,21 @@ class AppProvider extends ChangeNotifier {
       await FirebaseFirestore.instance.terminate();
       await FirebaseFirestore.instance.clearPersistence();
     } catch (e) {
+      borrado = false;
       debugPrint('No se pudo borrar la caché de Firestore: $e');
     }
+    return borrado;
   }
 
+  Future<void> _salida = Future.value();
+
   void logout() {
-    AuthService.cerrarSesion();
+    unawaited(_puertas?.soltar() ?? Future.value());
+    _puertas?.detener();
+    _puertas = null;
+    _reservasSinRespuesta.clear();
+    _salida = AuthService.cerrarSesion()
+        .catchError((Object e) => debugPrint('Error cerrando la sesión: $e'));
     _isAuthenticated = false;
     _usuarioActual = null;
     _selectedIndex = 0;
@@ -266,6 +351,11 @@ class AppProvider extends ChangeNotifier {
     _confirmaciones = [];
     _notificaciones = [];
     _usuarios = [];
+    // Nombres de quienes entraron y movimientos del turno: tampoco le quedan
+    // a la persona que inicie sesión después en la misma tablet.
+    _lecturasDelDia = [];
+    _registrosAcceso.clear();
+    _actividades = [];
     notifyListeners();
   }
 
@@ -359,7 +449,9 @@ class AppProvider extends ChangeNotifier {
         if (fechaTs is Timestamp) fechaEnvio = fechaTs.toDate();
         return Invitacion(id: doc.id, invitado: data['nombreInvitado'] as String? ?? '',
           graduandoId: graduandoId, graduandoNombre: graduando.nombreCompleto.isNotEmpty ? graduando.nombreCompleto : data['graduandoNombre'] as String? ?? '',
-          tipo: tipo, estado: estado, fechaEnvio: fechaEnvio, codigoQr: data['codigoQr'] as String?);
+          tipo: tipo, estado: estado, fechaEnvio: fechaEnvio, codigoQr: data['codigoQr'] as String?,
+          correoEnCola: estado == EstadoInvitacion.pendiente &&
+              (data['correoInvitado'] as String? ?? '').isNotEmpty && data['correoAuto'] != 'error');
       }).toList();
       notifyListeners();
     }, onError: (e) => debugPrint('Error escuchando invitaciones: $e'));
@@ -398,6 +490,7 @@ class AppProvider extends ChangeNotifier {
         return Confirmacion(id: doc.id, invitado: data['nombreInvitado'] as String? ?? '',
           documento: data['documento'] as String? ?? '',
           graduandoNombre: graduando.nombreCompleto.isNotEmpty ? graduando.nombreCompleto : data['graduandoNombre'] as String? ?? '',
+          graduandoId: graduandoId,
           estado: estado, codigoQr: codigoQr.isEmpty ? null : codigoQr);
       }).toList();
       _reconstruirCodigosUsados();
@@ -424,14 +517,18 @@ class AppProvider extends ChangeNotifier {
   // Firestore es la fuente de verdad. Cada tablet escucha la colección en
   // tiempo real, de modo que un graduando agregado, editado o eliminado en
   // una tablet aparece en la otra en segundos y sin reiniciar la aplicación.
+  //
+  // El operador escucha el espejo público (nombre, programa y facultad): para
+  // controlar la entrada no necesita la cédula, el correo ni el teléfono de
+  // los graduandos, y las reglas ya no se los muestran.
   void _escucharGraduandosFirestore() {
     _graduandosSubscription?.cancel();
     _graduandosSubscription = FirebaseFirestore.instance
-        .collection('graduandos')
+        .collection(isAdmin ? 'graduandos' : 'graduandos_publico')
         .snapshots()
         .listen((snapshot) {
       final lista = snapshot.docs
-          .map((doc) => _graduandoDesdeDatos(doc.id, doc.data()))
+          .map((doc) => graduandoDesdeDatos(doc.id, doc.data()))
           .toList();
       _graduandos = _fusionarGraduandos(lista,
           desdeCache: snapshot.metadata.isFromCache);
@@ -467,7 +564,8 @@ class AppProvider extends ChangeNotifier {
   }
 
   /// Convierte un documento de Firestore en el objeto de la app.
-  Graduando _graduandoDesdeDatos(String id, Map<String, dynamic> d) {
+  @visibleForTesting
+  static Graduando graduandoDesdeDatos(String id, Map<String, dynamic> d) {
     final estadoStr = d['estado'] as String? ?? 'activo';
     EstadoGraduando estado;
     switch (estadoStr) {
@@ -484,7 +582,8 @@ class AppProvider extends ChangeNotifier {
       id: id,
       codigoEstudiantil: d['codigoEstudiantil'] as String? ?? '',
       documento: d['documento'] as String? ?? '',
-      nombres: d['nombres'] as String? ?? '',
+      // El espejo público solo trae el nombre completo.
+      nombres: d['nombres'] as String? ?? d['nombreCompleto'] as String? ?? '',
       apellidos: d['apellidos'] as String? ?? '',
       programa: d['programa'] as String? ?? '',
       facultad: d['facultad'] as String? ?? '',
@@ -673,21 +772,23 @@ class AppProvider extends ChangeNotifier {
     // que se podía adivinar con solo mirar la hora del registro.
     final codigoQr = FirestoreService.generarCodigoAcceso(prefijo: 'DIR');
 
-    try {
-      await FirebaseFirestore.instance.collection('directivos').doc(directivo.id).set({
-        'nombre': directivo.nombre, 'cargo': directivo.cargo, 'correo': directivo.correo,
-        'facultad': directivo.facultad, 'telefono': directivo.telefono,
-        'confirmacion': 'pendiente', 'codigoQr': codigoQr,
-        'fechaRegistro': FieldValue.serverTimestamp(),
-        // Apps Script envía la invitación a los que están "pendiente".
-        'correoInvitacion': 'pendiente',
-      });
-    } catch (e) { debugPrint('Error guardando directivo: $e'); }
+    // Si Firestore falla, el error sale a la pantalla: antes se ocultaba y el
+    // directivo aparecía en la lista sin existir en la nube.
+    await FirebaseFirestore.instance.collection('directivos').doc(directivo.id).set({
+      'nombre': directivo.nombre, 'cargo': directivo.cargo, 'correo': directivo.correo,
+      'facultad': directivo.facultad, 'telefono': directivo.telefono,
+      'confirmacion': 'pendiente', 'codigoQr': codigoQr,
+      'fechaRegistro': FieldValue.serverTimestamp(),
+      // Apps Script envía la invitación a los que están "pendiente".
+      'correoInvitacion': 'pendiente',
+    });
 
     // En la caché local también queda como "pendiente": en cuanto el
     // servidor lo envíe lo escribirá con el resultado real.
     final directivoConQr = directivo
         .copyWith(codigoQr: codigoQr, correoInvitacion: 'pendiente');
+    // El listener pudo haberlo agregado ya: no se repite en la lista.
+    _directivos.removeWhere((d) => d.id == directivo.id);
     _directivos.add(directivoConQr);
     _agregarActividad('Directivo agregado - ${directivo.nombre}', 'user');
     notifyListeners();
@@ -713,12 +814,10 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> editarDirectivo(Directivo directivo) async {
     if (!isAdmin) return;
-    try {
-      await FirebaseFirestore.instance.collection('directivos').doc(directivo.id).update({
-        'nombre': directivo.nombre, 'cargo': directivo.cargo, 'correo': directivo.correo,
-        'facultad': directivo.facultad, 'telefono': directivo.telefono,
-      });
-    } catch (e) { debugPrint('Error editando directivo: $e'); }
+    await FirebaseFirestore.instance.collection('directivos').doc(directivo.id).update({
+      'nombre': directivo.nombre, 'cargo': directivo.cargo, 'correo': directivo.correo,
+      'facultad': directivo.facultad, 'telefono': directivo.telefono,
+    });
     final index = _directivos.indexWhere((d) => d.id == directivo.id);
     if (index != -1) { _directivos[index] = directivo; _agregarActividad('Directivo actualizado - ${directivo.nombre}', 'user'); notifyListeners(); }
   }
@@ -758,11 +857,9 @@ class AppProvider extends ChangeNotifier {
   //   3. todos los identificadores del mismo invitado (código QR y
   //      documento), para que uno bloquee al otro.
   //
-  // LÍMITADO POR DISEÑO: mientras una tablet está sin internet no se entera
-  // de lo que validó la otra, así que el mismo QR podría aceptarse en las dos
-  // entradas durante ese tiempo. Al reconectarse, ambas reciben las
-  // validaciones de la otra y la segunda lectura queda rechazada. Por eso la
-  // pantalla de Control de Acceso avisa cuando no hay conexión.
+  // Mientras una tablet está sin internet no se entera de lo que validó la
+  // otra. Para que no acepten las dos el mismo código, cada familia entra
+  // entonces por una sola entrada (ver puertas_service.dart).
   final Set<String> _codigosUsados = {};
   final Set<String> _codigosValidadosLocalmente = {};
   final Set<String> _codigosValidosDelDia = {};
@@ -852,44 +949,141 @@ class AppProvider extends ChangeNotifier {
   // modificarlo: si la otra tablet ya lo creó, el servidor responde
   // permission-denied y esta tablet sabe que el código ya se usó.
   //
-  // Devuelve true si el código quedó reservado para este ingreso (o si no hay
-  // internet y no se puede preguntar), y false si el servidor dice que ya se
-  // había usado.
-  Future<bool> _reservarUso(String codigo) async {
-    final usuario = _usuarioActual;
-    if (usuario == null || codigo.isEmpty) return false;
+  // Sin internet no se puede preguntar: ahí manda la entrada asignada a cada
+  // familia (puertas_service.dart).
+  PuertasService? _puertas;
+  final Set<String> _reservasSinRespuesta = {};
 
+  /// Por qué se rechazó la última lectura, cuando no es por el código.
+  AvisoLectura? _avisoLectura;
+  AvisoLectura? get avisoLectura => _avisoLectura;
+
+  /// Entradas en uso que perdieron el internet (las ve la tablet que sí tiene).
+  List<String> get entradasSinSenal => _enLinea ? _puertas?.entradasSinSenal ?? const [] : const [];
+
+  /// Otra tablet ya responde por esta entrada: sin internet solo valida ella.
+  bool get hayOtraTabletEnMiEntrada => _puertas?.hayOtraEnMiEntrada ?? false;
+
+  Future<void> reemplazarTablet() async => _puertas?.reemplazarTitular();
+  Future<void> cerrarEntrada(String punto) async => _puertas?.cerrar(punto);
+
+  Future<void> _iniciarPuertas() async {
+    final usuario = _usuarioActual;
+    if (usuario == null) return;
+    String tablet;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      tablet = prefs.getString('id_tablet') ?? '';
+      if (tablet.isEmpty) {
+        tablet = _idAlAzar();
+        await prefs.setString('id_tablet', tablet);
+      }
+    } catch (e) {
+      debugPrint('No se pudo guardar el identificador de la tablet: $e');
+      tablet = _idAlAzar();
+    }
+    if (_usuarioActual?.id != usuario.id) return; // cerró sesión mientras tanto
+    _puertas?.detener();
+    _puertas = PuertasService(
+      db: FirebaseFirestore.instance,
+      tablet: tablet,
+      puntos: puntosDeEntrada,
+      alCambiar: notifyListeners,
+    )..iniciar(
+        operador: usuario.id,
+        // El operador responde por su entrada desde que inicia sesión. El
+        // administrador puede tener la app abierta sin estar en la puerta.
+        punto: isAdmin ? null : miPunto,
+        enLinea: () => _enLinea,
+      );
+  }
+
+  static String _idAlAzar() {
+    const letras = 'abcdefghijkmnpqrstuvwxyz23456789';
+    final r = Random.secure();
+    return List.generate(16, (_) => letras[r.nextInt(letras.length)]).join();
+  }
+
+  /// Reserva el código para este ingreso. [grupo] es el graduando que invita:
+  /// decide a qué entrada le toca cuando falla el internet.
+  Future<ResultadoReserva> _reservarUso(String codigo, String grupo) async {
+    final usuario = _usuarioActual;
+    if (usuario == null || codigo.isEmpty) return ResultadoReserva.usado;
+    final puertas = _puertas;
+    if (isAdmin && _enLinea) await puertas?.atender(miPunto);
+
+    final otra = puertas?.otraResponsable(grupo);
+    if (otra != null && (!_enLinea || !puertas!.enContacto(otra))) {
+      _avisoLectura = AvisoLectura.otraEntrada(otra, mismaEntrada: otra == miPunto);
+      return ResultadoReserva.otraEntrada;
+    }
+
+    final tablet = puertas?.tablet ?? '';
     final ref = FirebaseFirestore.instance.collection('usos').doc(codigo);
     final datos = {
       'codigo': codigo,
       'puntoValidacion': miPunto.isEmpty ? 'Administracion' : miPunto,
       'operadorId': usuario.id,
+      'tablet': tablet,
       'timestamp': FieldValue.serverTimestamp(),
     };
 
-    // Sin internet no se puede preguntar al servidor: la escritura queda en
-    // cola y se envía al volver la conexión. Mientras tanto se deja pasar,
-    // igual que antes (la pantalla avisa que está sin conexión).
-    if (!_enLinea) {
-      ref.set(datos).catchError((e) => debugPrint('Uso sin conexión: $e'));
-      return true;
+    if (_enLinea) {
+      try {
+        // Una transacción nunca queda en cola: o el servidor responde o falla.
+        final libre = await FirebaseFirestore.instance.runTransaction<bool>((t) async {
+          final previo = await t.get(ref);
+          if (previo.exists) {
+            // Es de esta misma lectura: el servidor la guardó, pero la
+            // respuesta se perdió y se volvió a leer el código.
+            return _reservasSinRespuesta.contains(codigo) && previo.data()?['tablet'] == tablet;
+          }
+          t.set(ref, datos);
+          return true;
+        }).timeout(const Duration(seconds: 4));
+        _reservasSinRespuesta.remove(codigo);
+        return libre ? ResultadoReserva.libre : ResultadoReserva.usado;
+      } on FirebaseException catch (e) {
+        if (e.code == 'permission-denied') return ResultadoReserva.usado;
+        debugPrint('Error reservando el uso del código: $e');
+      } on TimeoutException {
+        debugPrint('El servidor no respondió al reservar el código');
+      }
+      // El servidor no contestó. Si la familia es de otra entrada, esa tablet
+      // pudo haberla dejado pasar: hay que intentar de nuevo.
+      if (otra != null) {
+        _reservasSinRespuesta.add(codigo);
+        _avisoLectura = const AvisoLectura('Intente de nuevo', 'El servidor no respondió. Lea el código otra vez.');
+        return ResultadoReserva.sinRespuesta;
+      }
     }
 
+    // Sin internet y a cargo de esta familia: ninguna otra tablet la acepta.
+    // El uso queda en cola y sube al volver la conexión.
+    ref.set(datos).catchError((Object e) => _revisarUsoRechazado(ref, tablet, codigo));
+    return ResultadoReserva.libre;
+  }
+
+  /// Un uso hecho sin internet que el servidor rechazó al reconectar: el código
+  /// ya había entrado por otra tablet. Queda en la bitácora para revisarlo.
+  Future<void> _revisarUsoRechazado(
+      DocumentReference<Map<String, dynamic>> ref, String tablet, String codigo) async {
     try {
-      await ref.set(datos).timeout(const Duration(seconds: 4));
-      return true;
-    } on FirebaseException catch (e) {
-      if (e.code == 'permission-denied') return false; // ya se usó
-      debugPrint('Error reservando el uso del código: $e');
-      return true;
-    } on TimeoutException {
-      // El servidor no respondió a tiempo: se trata como sin conexión.
-      return true;
+      final previo = await ref.get();
+      final autor = _usuarioActual;
+      if (previo.data()?['tablet'] == tablet || autor == null) return;
+      await UsuariosService.auditar(autor, 'Posible doble entrada con el código $codigo',
+          tipo: 'alerta',
+          detalle: 'También entró por ${previo.data()?['puntoValidacion'] ?? 'otra entrada'} '
+              'mientras $miPunto no tenía internet');
+    } catch (e) {
+      debugPrint('No se pudo revisar el uso rechazado: $e');
     }
   }
 
   // ── Acceso QR (invitados + directivos) ──
   Future<RegistroAcceso?> verificarAcceso(String codigoODocumento) async {
+    _avisoLectura = null;
     if (_codigosUsados.contains(codigoODocumento)) {
       // Ya se usó esta invitación (por QR o por documento). Se guarda el
       // código QR si se puede identificar al invitado: el documento digitado
@@ -906,8 +1100,10 @@ class AppProvider extends ChangeNotifier {
     if (confirmacion != null &&
         confirmacion.estado == EstadoConfirmacion.confirmado) {
       // Primero se le pregunta al servidor si el código sigue libre.
-      final libre = await _reservarUso(confirmacion.codigoQr ?? '');
-      if (!libre) {
+      final reserva = await _reservarUso(
+          confirmacion.codigoQr ?? '', confirmacion.graduandoId);
+      if (_avisoLectura != null) return null;
+      if (reserva != ResultadoReserva.libre) {
         _marcarComoUsado([confirmacion.codigoQr ?? '', confirmacion.documento]);
         _guardarValidacionFirestore(
             confirmacion.codigoQr ?? '', confirmacion.invitado, 'invitado', 'usado');
@@ -941,8 +1137,9 @@ class AppProvider extends ChangeNotifier {
     );
 
     if (directivo.id.isNotEmpty && directivo.estado == EstadoDirectivo.confirmado) {
-      final libre = await _reservarUso(directivo.codigoQr ?? '');
-      if (!libre) {
+      final reserva = await _reservarUso(directivo.codigoQr ?? '', directivo.id);
+      if (_avisoLectura != null) return null;
+      if (reserva != ResultadoReserva.libre) {
         _marcarComoUsado([directivo.codigoQr ?? '']);
         _guardarValidacionFirestore(
             directivo.codigoQr ?? '', directivo.nombre, 'directivo', 'usado');
@@ -1029,6 +1226,7 @@ class AppProvider extends ChangeNotifier {
           tasaEntrega: 0,
           // Lo que el servidor ya lleva enviando de esta solicitud.
           totalDestinatarios: (data['enviados'] as num?)?.toInt() ?? 0,
+          omitidos: (data['omitidos'] as num?)?.toInt() ?? 0,
           // Copia del pedido para poder reintentarlo si el servidor falló.
           tipo: data['tipo'] as String? ?? 'campana',
           destinatarios: destinatarios,

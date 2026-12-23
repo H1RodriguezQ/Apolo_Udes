@@ -7,7 +7,7 @@ import 'package:apolo_udes/core/validators/validadores_graduando.dart';
 //
 // Son la capa 1 de validación (la app). La capa 2 son las reglas de
 // firestore.rules, que replican el mismo criterio con RE2; si aquí se cambia
-// un patrón hay que cambiarlo también allá (y en web/invitados.html).
+// un patrón hay que cambiarlo también allá (y en web/js/invitados-validaciones.js).
 //
 // Los casos dependientes del año se calculan con DateTime.now() para que la
 // prueba no caduque: la ventana de ingreso se desliza cada año.

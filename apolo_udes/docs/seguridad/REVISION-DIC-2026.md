@@ -33,7 +33,7 @@ Storage, roles, páginas públicas, código QR en la entrada, servidor de correo
 | 4 | Media | En la entrada se puede digitar la **cédula** en vez de leer el QR. Quien conozca la cédula de un invitado puede entrar en su lugar si llega primero. | Por diseño (plan B si el QR falla). Recomendación: con cédula digitada, el operador pide el documento físico y compara el nombre que muestra la pantalla. |
 | 5 | Media | Las tablets de los operadores descargan la lista completa de invitados con sus códigos (para funcionar sin internet). Una tablet perdida o robada expone esos códigos. | Aceptado. Recomendación: tablets con bloqueo de pantalla, y si se pierde una, `regenerar-codigos.js` y reenviar. |
 | 6 | Baja | Sin internet, dos tablets podrían dejar pasar el mismo código (cada una decide sola hasta reconectarse). | Aceptado; la pantalla ya avisa "sin conexión". |
-| 7 | Baja | Sin Política de Seguridad de Contenido (CSP) en la web. | Pendiente, como ya decía FORTALECIMIENTO.md. Las páginas no meten datos del público con `innerHTML`. |
+| 7 | Baja | Sin Política de Seguridad de Contenido (CSP) en la web. | **Corregido (22-dic):** CSP en `firebase.json`, probada en un navegador con las 6 páginas y la app. |
 | 8 | Baja | Google recomienda reCAPTCHA **Enterprise** para integraciones nuevas de App Check (el código usa reCAPTCHA v3, que sigue funcionando). | **Resuelto:** se usó Fraud Defense, como recomienda Google. |
 
 ## Pruebas
@@ -62,3 +62,29 @@ caracteres) y el QR sigue sirviendo para una sola entrada; quien reciba el
 enlace reenviado podría usarlo, igual que un correo reenviado, por eso en la
 entrada se pide también el documento.
 
+## Segunda vuelta (22 de diciembre de 2026)
+
+Se corrigió todo lo que encontró la evaluación de requisitos. Lo más grave eran
+cosas que fallaban sin avisar:
+
+| Qué pasaba | Cómo quedó |
+|---|---|
+| Los directivos nunca recibían correo: el servidor de correos no miraba esa lista. | `enviarInvitacionesDirectivos()`. |
+| Anular a un invitado fallaba siempre (Firestore exige leer antes de escribir). | Se corrigió el orden; prueba con el código viejo y el nuevo. |
+| La hora por facultad no llegaba al correo y las 4 esquinas salían rotas. | Corregido en `Codigo.gs`. |
+| Las campañas largas pasaban los 6 minutos que da Google y quedaban a medias. | Se detienen a los 4,5 min y siguen solas en la próxima vuelta. |
+| Cerrar la jornada sin internet borraba lecturas sin enviar. | Espera a enviarlas; si no puede, no borra y lo dice. |
+| El script de correos pedía permiso sobre todo el buzón de Gmail. | Solo pide permiso para enviar. |
+| Operadores y rol consulta podían bajar cédula, correo y teléfono de todos los graduandos. | Solo el administrador. |
+| Un invitado anulado podía "confirmar". | Lo rechazan las reglas. |
+| Sin aviso de privacidad, sin canal y sin prueba de la autorización. | `web/privacidad.html`, y cada registro guarda fecha y versión. |
+| Desde un país con otra hora la página mostraba el día anterior. | Siempre con la hora de Colombia. |
+| El respaldo omitía dos colecciones y no había cómo restaurarlo. | Completo, con `restaurar.js` y prueba de ida y vuelta. |
+| 10 fallas conocidas en bibliotecas de `admin-scripts` (2 críticas). | 0 en los tres `package-lock.json`. |
+
+Agregado el 23 de diciembre: S-28 a S-31 de `FORTALECIMIENTO.md` (una sola entrada sin
+internet, dos pasos, bloqueo de la tablet y autorización de cada invitado).
+
+Limitaciones conocidas y aceptadas: los hallazgos 4, 5 y 6 de arriba; y una misma
+cédula puede quedar invitada por dos graduandos distintos (dos hermanos que se
+gradúan), con un código por cada invitación.

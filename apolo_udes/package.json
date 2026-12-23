@@ -1,0 +1,26 @@
+{
+  "name": "apolo-udes-pruebas",
+  "private": true,
+  "description": "Herramientas para probar las reglas de Firestore y las páginas públicas contra los emuladores. No hace parte de la app.",
+  "scripts": {
+    "test": "npm run test:reglas && npm run test:paginas",
+    "test:reglas": "firebase emulators:exec --only firestore --project demo-apolo \"node rules-tests/tiempo-registro.test.mjs && node rules-tests/contacto-invitado.test.mjs && node rules-tests/permisos.test.mjs\"",
+    "test:paginas": "node web-tests/preparar.mjs && firebase emulators:exec --config firebase.pruebas.json --only firestore,auth,hosting --project apolo-udes \"node web-tests/paginas.test.mjs\"",
+    "test:app": "node web-tests/preparar.mjs build/web-pruebas && firebase emulators:exec --config firebase.pruebas.json --only firestore,auth,hosting --project apolo-udes \"node ../admin-scripts/sembrar-emulador.js && node web-tests/app.test.mjs\"",
+    "test:android": "node web-tests/preparar.mjs && firebase emulators:exec --config firebase.pruebas.json --only firestore,auth --project apolo-udes \"bash integration_test/correr.sh\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0",
+    "firebase-11": "npm:firebase@11.0.0",
+    "firebase-tools": "^15.40.0",
+    "playwright": "^1.63.0"
+  },
+  "overrides": {
+    "glob": "^14.0.0",
+    "@grpc/grpc-js": "^1.13.6",
+    "tar": "^8.0.2",
+    "uuid": "^11.1.1",
+    "@opentelemetry/core": "^2.8.0"
+  }
+}

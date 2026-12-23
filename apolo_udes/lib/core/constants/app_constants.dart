@@ -1,7 +1,7 @@
 class AppConstants {
   static const String appName = 'Apolo UDES';
   static const String appSubtitle = 'Sistema de Gestión de Ceremonia de Grado';
-  static const String appVersion = 'v2.4.1 - 2026';
+  static const String appVersion = 'v2.5.0 - 2026';
   static const String accessRestricted = 'ACCESO RESTRINGIDO';
 
   // Routes

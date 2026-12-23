@@ -183,7 +183,7 @@ coinciden:
 
 1. `lib/core/validators/validadores_graduando.dart` → formularios e importación.
 2. `firestore.rules` → funciones `esCorreo`, `esNombrePersona`, `esDocumento`.
-3. `web/invitados.html` → `RE_CORREO`, `RE_DOCUMENTO`, `RE_NOMBRE`.
+3. `web/js/invitados-validaciones.js` → `RE_CORREO`, `RE_DOCUMENTO`, `RE_NOMBRE`.
 
 Otras medidas vigentes:
 
@@ -236,10 +236,10 @@ flutter build web --release      # web -> build/web
 # 1. Analizador estático (sin errores ni advertencias)
 flutter analyze
 
-# 2. Unidad: validadores de la capa 1 (33 pruebas)
+# 2. Pruebas de la app (88)
 flutter test test/validadores_graduando_test.dart
 
-# 3. Reglas de Firestore contra el emulador (53 comprobaciones)
+# 3. Reglas de Firestore contra el emulador (67 + 47 comprobaciones)
 powershell -NoProfile -ExecutionPolicy Bypass -File rules-tests\ejecutar.ps1
 ```
 

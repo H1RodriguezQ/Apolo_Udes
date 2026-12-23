@@ -31,6 +31,7 @@ function datosDePrueba() {
   return {
     invitado: 'Invitado de Prueba',
     graduando: 'Graduando de Prueba',
+    motivo: 'Recibe este mensaje porque Graduando de Prueba lo registró como invitado.',
     programa: 'Ingeniería de Software',
     ceremonia: 'N.º 3',
     fecha: '20 de nov.',
@@ -59,7 +60,7 @@ function render(datos) {
 
 test('la plantilla trae todos los marcadores que necesita el correo', () => {
   const marcas = [
-    'invitado', 'graduando', 'programa', 'ceremonia', 'fecha', 'dia_semana',
+    'invitado', 'motivo', 'programa', 'ceremonia', 'fecha', 'dia_semana',
     'hora', 'lugar', 'qr_src', 'logos_src', 'birrete_src',
     'esq_si_src', 'esq_sd_src', 'esq_ii_src', 'esq_id_src', 'politica_url',
     'titulo_beneficiario', 'en_nombre_de', 'cargo', 'nota_extra'
