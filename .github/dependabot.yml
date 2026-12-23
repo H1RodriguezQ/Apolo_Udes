@@ -1,0 +1,15 @@
+# GitHub avisa (y propone el cambio) cuando una biblioteca tiene una falla de
+# seguridad o una versión nueva. Una vez al mes para no llenar de avisos.
+version: 2
+updates:
+  - package-ecosystem: pub
+    directory: /apolo_udes
+    schedule: { interval: monthly }
+    groups: { app: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directories: [/admin-scripts, /apolo_udes, /apps-script/test]
+    schedule: { interval: monthly }
+    groups: { herramientas: { patterns: ["*"] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

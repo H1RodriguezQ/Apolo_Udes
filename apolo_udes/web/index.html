@@ -71,13 +71,6 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script src="flutter_bootstrap.js" async></script>
-  <script>
-    window.addEventListener('flutter-first-frame', function () {
-      var carga = document.getElementById('carga');
-      if (!carga) return;
-      carga.style.opacity = '0';
-      setTimeout(function () { carga.remove(); }, 300);
-    });
-  </script>
+  <script src="js/index.js"></script>
 </body>
 </html>

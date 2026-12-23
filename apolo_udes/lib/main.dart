@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mobile_scanner/mobile_scanner.dart' show MobileScannerPlatform;
 import 'firebase_options.dart';
 import 'core/theme/app_theme.dart';
 import 'data/services/database_service.dart';
@@ -58,6 +59,12 @@ void main() async {
     } catch (e) {
       debugPrint('App Check no se pudo activar: $e');
     }
+  }
+
+  // El lector de QR de la versión web se sirve desde la propia página, no
+  // desde unpkg.com: así nadie lo puede cambiar desde afuera.
+  if (kIsWeb) {
+    MobileScannerPlatform.instance.setBarcodeLibraryScriptUrl('js/zxing.min.js');
   }
 
   // En la web la sesión dura solo mientras la pestaña esté abierta: al

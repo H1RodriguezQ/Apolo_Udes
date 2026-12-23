@@ -83,4 +83,4 @@ y volver a correr ambas pruebas:
 
 1. `lib/core/validators/validadores_graduando.dart` → `flutter test test/validadores_graduando_test.dart`
 2. `firestore.rules` (funciones `esCorreo`, `esNombrePersona`, `esDocumento`) → `rules-tests\ejecutar.ps1`
-3. `web/invitados.html` (`RE_CORREO`, `RE_DOCUMENTO`, `RE_NOMBRE`, `esDocumentoFicticio`)
+3. `web/js/invitados-validaciones.js` (`RE_CORREO`, `RE_DOCUMENTO`, `RE_NOMBRE`, `esDocumentoFicticio`)

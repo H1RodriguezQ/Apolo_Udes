@@ -114,7 +114,7 @@ service cloud.firestore {
     }
 
     // Celular colombiano: 10 digitos que empiezan por 3 (sin +57, sin
-    // espacios). Mismo patron que RE_CELULAR en web/invitados.html.
+    // espacios). Mismo patron que RE_CELULAR en web/js/invitados-validaciones.js.
     function esCelular(campo) {
       return campo is string && campo.matches("^3[0-9]{9}$");
     }

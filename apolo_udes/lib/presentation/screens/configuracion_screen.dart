@@ -597,7 +597,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
           const SizedBox(height: 10),
           Text(
             'Por seguridad este borrado no se hace desde la tablet: lo hace el administrador desde el computador '
-            'con el script deploy/limpieza.js.',
+            'con el script admin-scripts/fin-ceremonia.js.',
             style: AppTextStyles.bodySmall.copyWith(height: 1.5),
           ),
           const SizedBox(height: 10),

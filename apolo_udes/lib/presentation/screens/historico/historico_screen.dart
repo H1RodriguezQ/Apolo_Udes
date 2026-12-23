@@ -269,7 +269,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                           titulo: 'Todavía no hay ceremonias guardadas',
                           texto: 'Al terminar cada grado, pulsa "Guardar ceremonia actual" ANTES de la limpieza. '
                               'Para ver la tendencia desde ya, agrega ceremonias anteriores a mano o desde Excel '
-                              '(menú ⋮).',
+                              '(menú de tres puntos).',
                           acciones: [
                             BotonSecundario(texto: 'Agregar a mano', icono: Icons.add, onPressed: _agregarManual),
                             BotonSecundario(texto: 'Importar Excel', icono: Icons.upload_file, onPressed: _importar),

@@ -1,7 +1,7 @@
 name: apolo_udes
 description: Sistema de Gestión de Ceremonia de Grado - Universidad de Santander UDES
 publish_to: 'none'
-version: 2.4.1+1
+version: 2.5.0+2
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
