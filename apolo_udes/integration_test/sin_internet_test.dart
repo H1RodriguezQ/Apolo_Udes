@@ -45,11 +45,15 @@ void main() {
       return hay('Ingresar');
     });
 
-    final campos = find.byType(EditableText);
-    await tester.enterText(campos.at(0), 'operador@prueba.test');
-    await tester.enterText(campos.at(1), 'Prueba-Apolo-2026');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await esperar('entra el operador', () => find.text('Validar').evaluate().isNotEmpty);
+    Future<void> entrar() async {
+      final campos = find.byType(EditableText);
+      await tester.enterText(campos.at(0), 'operador@prueba.test');
+      await tester.enterText(campos.at(1), 'Prueba-Apolo-2026');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await esperar('entra el operador', () => find.text('Validar').evaluate().isNotEmpty);
+    }
+
+    await entrar();
     final provider = tester.element(find.text('Validar')).read<AppProvider>();
     await esperar('llegan los invitados', () => provider.enLinea && provider.totalInvitaciones >= 12);
 
@@ -106,6 +110,11 @@ void main() {
     // 5. Fin del turno: ahora sí cierra y no queda nada en la tablet.
     expect(await provider.cerrarJornada(), ResultadoCierre.cerrada);
     await esperar('vuelve al inicio de sesión', () => hay('Ingresar'));
+
+    // 6. Y la tablet queda lista para el siguiente turno, sin reiniciar la app.
+    await entrar();
+    await esperar('vuelven a llegar los invitados', () => provider.totalInvitaciones >= 12);
+    await validar('QR${mia[1]}0ABCDEF', 'Código ya utilizado');
     pedir('fin');
   }, timeout: const Timeout(Duration(minutes: 12)));
 }

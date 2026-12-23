@@ -8,7 +8,7 @@ Abre la app en un emulador de Android con las reglas reales y comprueba, en orde
    demás las manda a la otra. "Cerrar jornada" se niega a borrar nada.
 4. Al volver el internet, lo leído sin conexión llega al servidor.
 5. Si la otra entrada pierde el internet, a sus familias no las acepta nadie más.
-6. Al cerrar la jornada, la tablet vuelve al inicio de sesión.
+6. Al cerrar la jornada, la tablet vuelve al inicio de sesión y se puede entrar otra vez.
 
 `acompanante.cjs` pone el PIN y el modo avión, y hace de tablet de la Entrada 2.
 

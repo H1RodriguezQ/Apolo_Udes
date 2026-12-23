@@ -193,6 +193,9 @@ class AppProvider extends ChangeNotifier {
 
   // Restaura la sesion al abrir la aplicacion, si el token sigue vigente.
   Future<void> restaurarSesion() async {
+    // Al salir se vuelve a esta pantalla antes de que Firebase termine de
+    // cerrar la sesión: sin esperar, se intentaba reabrir la que se está cerrando.
+    await _salida;
     final usuario = await AuthService.sesionActual();
     if (usuario != null) await _abrirSesion(usuario);
   }
@@ -274,7 +277,10 @@ class AppProvider extends ChangeNotifier {
           detalle: 'Cierre de turno; datos locales de la tablet borrados',
         );
       },
-      cerrarSesion: () async => logout(),
+      cerrarSesion: () {
+        logout();
+        return _salida;
+      },
       borrarDatos: _borrarDatosLocales,
     );
   }
@@ -309,12 +315,15 @@ class AppProvider extends ChangeNotifier {
     return borrado;
   }
 
+  Future<void> _salida = Future.value();
+
   void logout() {
     unawaited(_puertas?.soltar() ?? Future.value());
     _puertas?.detener();
     _puertas = null;
     _reservasSinRespuesta.clear();
-    AuthService.cerrarSesion();
+    _salida = AuthService.cerrarSesion()
+        .catchError((Object e) => debugPrint('Error cerrando la sesión: $e'));
     _isAuthenticated = false;
     _usuarioActual = null;
     _selectedIndex = 0;
