@@ -13,10 +13,11 @@ import 'core/theme/app_theme.dart';
 import 'data/services/database_service.dart';
 import 'providers/app_provider.dart';
 import 'providers/theme_provider.dart';
+import 'presentation/screens/auth/bloqueo_requerido.dart';
 import 'presentation/screens/auth/login_screen.dart';
 import 'presentation/screens/home_screen.dart';
 
-void main() async {
+Future<void> main() async {
   // Asegura la inicialización de los bindings de Flutter antes de llamadas asíncronas
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -152,7 +153,7 @@ class ApoloUdesApp extends StatelessWidget {
           locale: const Locale('es', 'CO'),
 
           // Widget raíz que evalúa el estado de la sesión
-          home: const _AppRoot(),
+          home: const BloqueoRequerido(child: _AppRoot()),
         ),
       ),
     );

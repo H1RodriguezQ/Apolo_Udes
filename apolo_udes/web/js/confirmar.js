@@ -3,6 +3,8 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gst
 import { getFirestore, doc, getDoc, updateDoc, serverTimestamp }
   from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
 
+import { yaAutorizo } from './autorizacion.js';
+
 const firebaseConfig = {
   apiKey: "AIzaSyDMcbZf2eIQrwt9mFeuui8MjD1RxynNQcQ",
   authDomain: "apolo-udes.firebaseapp.com",
@@ -246,7 +248,12 @@ async function iniciar() {
   document.getElementById('programa').textContent =
     [graduando.programa, graduando.facultad].filter(Boolean).join(' · ');
 
-  if (invitado.codigoQr) {
+  if (!yaAutorizo(invitado)) {
+    // Primero acepta el uso de sus datos: eso se hace en "Mi invitación".
+    const enlace = document.getElementById('enlace-codigo');
+    enlace.href = 'mi-qr.html?id=' + encodeURIComponent(invitadoId);
+    enlace.hidden = false;
+  } else if (invitado.codigoQr) {
     pintarQr(invitado.codigoQr);
     document.getElementById('bloque-qr').hidden = false;
   } else {

@@ -66,7 +66,7 @@ const leer = (db, ruta) => getDoc(doc(db, ruta));
 const listar = (db, col) => getDocs(collection(db, col));
 
 const TODAS = ['graduandos', 'graduandos_publico', 'invitados', 'invitados_documentos', 'cupos', 'directivos',
-  'usuarios', 'configuracion', 'validaciones', 'usos', 'auditoria', 'solicitudes_correo', 'historico_ceremonias'];
+  'usuarios', 'configuracion', 'validaciones', 'usos', 'auditoria', 'solicitudes_correo', 'historico_ceremonias', 'presencia'];
 for (const [quien, db] of [['anónimo', anon], ['cuenta sin perfil', sinPerfil], ['cuenta inactiva', inactivo]]) {
   await caso(`${quien}: no lista ninguna de las ${TODAS.length} colecciones`, async () => {
     for (const c of TODAS) await assertFails(listar(db, c));
@@ -182,10 +182,61 @@ await caso('anular al del medio renumera y deja registrar a otra persona', async
   await assertSucceeds(registrar(g, { numero: 3, documento: '1098765410' }));
 });
 
+await caso('el invitado autoriza el uso de sus datos: una vez y con la hora del servidor', async () => {
+  const id = await registrar(await graduando());
+  const autorizar = (cambios = {}) => updateDoc(doc(anon, 'invitados', id),
+    { titularFecha: serverTimestamp(), titularVersion: '2026-12', ...cambios });
+  await assertFails(autorizar({ titularFecha: Timestamp.fromMillis(Date.now() - 86400000) }));
+  await assertFails(autorizar({ titularVersion: 'si' }));
+  await assertFails(autorizar({ nombreInvitado: 'Otro Nombre' }));
+  await assertSucceeds(autorizar()); await assertFails(autorizar());
+});
+await caso('un invitado anulado no puede autorizar', async () => {
+  const id = await registrar(await graduando());
+  await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'invitados', id), { estado: 'anulado' }));
+  await assertFails(updateDoc(doc(anon, 'invitados', id), { titularFecha: serverTimestamp(), titularVersion: '2026-12' }));
+});
+await caso('el invitado pide el borrado: queda como que no va y no se deshace solo', async () => {
+  const id = await registrar(await graduando());
+  const pedir = (cambios = {}) => updateDoc(doc(anon, 'invitados', id),
+    { confirmacion: 'rechazado', fechaConfirmacion: serverTimestamp(), solicitaBorrado: true, ...cambios });
+  await assertFails(pedir({ confirmacion: 'confirmado' }));
+  await assertFails(pedir({ solicitaBorrado: 'si' }));
+  await assertSucceeds(pedir()); await assertFails(responder(id, 'confirmado'));
+  await assertFails(updateDoc(doc(anon, 'invitados', id), { solicitaBorrado: false }));
+});
+
+await caso('presencia: cada operador responde solo por su entrada', async () => {
+  const poner = (db, uid, punto, activa, cambios = {}) => setDoc(doc(db, 'presencia', punto),
+    { tablet: 'tab1', operadorId: uid, activa, hora: serverTimestamp(), ...cambios });
+  await assertSucceeds(poner(operador, 'p-ope', 'Entrada 1', true));
+  await assertFails(poner(operador, 'p-ope', 'Entrada 2', true));
+  await assertSucceeds(poner(operador, 'p-ope', 'Entrada 2', false)); // marcarla cerrada
+  await assertSucceeds(poner(admin, 'p-admin', 'Entrada 2', true));
+  await assertFails(poner(operador, 'p-admin', 'Entrada 1', true)); // a nombre de otro
+  await assertFails(poner(operador, 'p-ope', 'Entrada 1', true, { hora: Timestamp.fromMillis(0) }));
+  await assertFails(poner(operador, 'p-ope', 'Entrada 1', true, { cedula: '1' }));
+  await assertFails(poner(admin, 'p-admin', 'Otra', true));
+  await assertFails(poner(consulta, 'p-con', 'Entrada 1', true));
+  await assertFails(poner(anon, 'x', 'Entrada 1', true));
+  await assertSucceeds(listar(operador, 'presencia'));
+  await assertFails(deleteDoc(doc(operador, 'presencia', 'Entrada 1')));
+});
+
+await caso('verificación en dos pasos: con ella activa, la contraseña sola no abre nada', async () => {
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'usuarios/p-dos'), perfil('admin', { dosPasos: true })));
+  const con = (firebase) => env.authenticatedContext('p-dos', { firebase }).firestore();
+  const base = { sign_in_provider: 'password', identities: {} };
+  await assertFails(listar(con(base), 'graduandos'));
+  await assertFails(updateDoc(doc(con(base), 'usuarios/p-dos'), { dosPasos: false }));
+  await assertSucceeds(listar(con({ ...base, sign_in_second_factor: 'totp', second_factor_identifier: 'x' }), 'graduandos'));
+});
+
 await caso('una entrada (usos) y una lectura no se borran ni se cambian', async () => {
   const codigo = 'INV-' + marca;
   const uso = { codigo, puntoValidacion: 'Entrada 1', operadorId: 'p-ope', timestamp: serverTimestamp() };
-  await assertSucceeds(setDoc(doc(operador, 'usos', codigo), uso));
+  await assertFails(setDoc(doc(operador, 'usos', codigo), { ...uso, tablet: 'x'.repeat(33) }));
+  await assertSucceeds(setDoc(doc(operador, 'usos', codigo), { ...uso, tablet: 'tab1' }));
   await assertFails(setDoc(doc(operador, 'usos', codigo), uso));
   await assertFails(deleteDoc(doc(admin, 'usos', codigo)));
 });

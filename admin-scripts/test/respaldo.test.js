@@ -179,3 +179,10 @@ test("lista para imprimir: solo quienes pueden entrar, sin cédula completa ni H
   assert.ok(html.includes("&lt;b&gt;Zoe") && html.includes("··· 5404") && html.includes("Beto") && html.includes("Otra"));
   for (const no of ["1098765404", "Pepe", "Luz Mar", ">Dir<", "<b>"]) assert.ok(!html.includes(no), no);
 });
+
+test("la entrada de cada familia es la misma cuenta que en la app", () => {
+  // Los mismos ejemplos están en apolo_udes/test/puertas_test.dart.
+  const { entradaDe } = require("../comun");
+  assert.deepEqual(["", "g1", "g2", "aB3xYz09", "Ñandú"].map(entradaDe),
+    ["Entrada 2", "Entrada 2", "Entrada 1", "Entrada 1", "Entrada 2"]);
+});

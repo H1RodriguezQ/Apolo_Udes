@@ -16,8 +16,17 @@ const CARPETA_RESPALDOS = path.join(CARPETA_CLAVES, "respaldos");
 const COLECCIONES = [
   "graduandos", "graduandos_publico", "invitados", "invitados_documentos", "cupos", "directivos",
   "usuarios", "configuracion", "validaciones", "usos", "auditoria", "solicitudes_correo",
-  "historico_ceremonias",
+  "historico_ceremonias", "presencia",
 ];
+
+// Entrada que le toca a cada familia cuando falla el internet. Es la misma cuenta
+// de lib/data/services/puertas_service.dart: las dos pruebas usan los mismos ejemplos.
+const ENTRADAS = ["Entrada 1", "Entrada 2"];
+function entradaDe(grupo) {
+  let h = 7;
+  for (let i = 0; i < grupo.length; i++) h = (h * 31 + grupo.charCodeAt(i)) % 1000003;
+  return ENTRADAS[h % ENTRADAS.length];
+}
 
 function opcion(nombre) {
   const i = process.argv.indexOf("--" + nombre);
@@ -121,5 +130,5 @@ async function porLotes(db, lista, accion) {
 
 module.exports = {
   CARPETA_RESPALDOS, COLECCIONES, opcion, bandera, salirConError, conectar, aJson, deJson, huella,
-  guardarRespaldo, porLotes,
+  guardarRespaldo, porLotes, entradaDe,
 };

@@ -1186,7 +1186,8 @@ function datosDeInvitacion(invitado, tipoCorreo) {
     motivo: esDirectivo
       ? 'Recibe este mensaje como invitado especial de la Universidad de Santander.'
       : 'Recibe este mensaje porque ' + (graduandoNombre || 'un graduando') +
-        ' lo registró como invitado.',
+        ' lo registró como invitado. Al abrir su invitación o presentar este código' +
+        ' en la entrada, usted autoriza a la UDES a usar sus datos para la ceremonia.',
     titulo_beneficiario: esDirectivo ? 'Invitación especial para' : 'Invitación personal para',
     // En las invitaciones a directivos no se dice "en nombre de": el cargo
     // del directivo va debajo de su nombre.

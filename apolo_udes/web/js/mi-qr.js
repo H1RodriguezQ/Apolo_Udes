@@ -9,6 +9,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebas
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app-check.js';
 import { getFirestore, doc, getDoc }
   from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
+import { yaAutorizo, autorizar, pedirBorrado } from './autorizacion.js';
 
 const app = initializeApp({
   apiKey: "AIzaSyDMcbZf2eIQrwt9mFeuui8MjD1RxynNQcQ",
@@ -110,6 +111,59 @@ function bloqueDatos(d) {
   return frag;
 }
 
+// Antes del código, el invitado acepta el uso de sus datos. Se pregunta una
+// sola vez. Devuelve cuando acepta; si no acepta, se queda en su mensaje.
+function pedirAutorizacion(inv) {
+  return new Promise((aceptada) => {
+    const enlace = el('a', null, 'aviso de privacidad');
+    enlace.href = 'privacidad.html';
+    enlace.target = '_blank';
+    enlace.rel = 'noopener';
+    const texto = el('p', 'indicacion');
+    texto.append((inv.graduandoNombre || 'Un graduando') + ' nos dio su nombre, su documento y su correo o celular ' +
+      'para invitarle. La UDES los usa solo para enviarle la invitación y controlar la entrada, y los borra ' +
+      'a más tardar 30 días después de la ceremonia. Lea el ', enlace, '.');
+    const si = el('button', 'boton', 'Autorizo y ver mi código');
+    si.type = 'button';
+    const no = el('button', 'enlace-boton', 'No autorizo: borren mis datos');
+    no.type = 'button';
+    const error = el('p', 'indicacion');
+    error.setAttribute('role', 'alert');
+
+    const intentar = async (boton, accion, luego) => {
+      si.disabled = no.disabled = true;
+      error.textContent = '';
+      try {
+        await accion();
+        luego();
+      } catch (e) {
+        console.error(e);
+        error.textContent = 'No se pudo guardar. Revise su conexión e inténtelo de nuevo.';
+        si.disabled = no.disabled = false;
+        boton.focus();
+      }
+    };
+    si.addEventListener('click', () => intentar(si, () => autorizar(db, id), aceptada));
+    no.addEventListener('click', () => {
+      if (no.dataset.seguro !== 'si') {
+        no.dataset.seguro = 'si';
+        no.textContent = 'Sí, borren mis datos';
+        error.textContent = 'Sin sus datos no podrá entrar a la ceremonia. Si está de acuerdo, tóquelo otra vez.';
+        return;
+      }
+      intentar(no, () => pedirBorrado(db, id), () => mostrarError('Solicitud recibida',
+        'Su código ya no sirve y borraremos sus datos en máximo 15 días hábiles. Si cambia de opinión, escriba a habeasdata@udes.edu.co.'));
+    });
+
+    card.replaceChildren(
+      el('span', 'cinta', 'INVITACIÓN'),
+      el('p', 'para', 'Invitación personal para'),
+      el('p', 'nombre', inv.nombreInvitado || ''),
+      texto, si, no, error,
+    );
+  });
+}
+
 async function cargar() {
   if (!id) return mostrarError('Enlace inválido', 'Verifique el enlace que recibió.');
 
@@ -127,6 +181,10 @@ async function cargar() {
   if (inv.estado === 'anulado') {
     return mostrarError('Invitación anulada', 'Esta invitación ya no es válida. Comuníquese con la universidad.');
   }
+  if (!esDirectivo && inv.solicitaBorrado) {
+    return mostrarError('Solicitud recibida', 'Usted pidió que borremos sus datos. Si cambió de opinión, escriba a habeasdata@udes.edu.co.');
+  }
+  if (!esDirectivo && !yaAutorizo(inv) && inv.confirmacion !== 'rechazado') await pedirAutorizacion(inv);
   if (!inv.codigoQr) {
     return mostrarError('Aún no está lista', 'Su código se está generando. Vuelva a abrir este enlace en unos minutos.');
   }

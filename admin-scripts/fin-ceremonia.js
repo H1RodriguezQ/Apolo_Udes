@@ -23,7 +23,7 @@ const { CARPETA_RESPALDOS, bandera, conectar, guardarRespaldo, porLotes, salirCo
 
 const SE_BORRAN = [
   "graduandos", "graduandos_publico", "invitados", "invitados_documentos", "cupos", "directivos",
-  "validaciones", "usos", "solicitudes_correo",
+  "validaciones", "usos", "solicitudes_correo", "presencia",
 ];
 const DIA = 24 * 3600 * 1000;
 

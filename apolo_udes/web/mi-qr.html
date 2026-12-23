@@ -64,6 +64,11 @@
     .boton:hover{background:#003a7d}
     .boton:focus-visible{outline:2px solid var(--dorado);outline-offset:3px}
 
+    .enlace-boton{display:block;width:100%;margin-top:10px;padding:12px;background:none;border:0;color:#4f5866;
+      font-family:var(--sans);font-size:13px;text-decoration:underline;cursor:pointer}
+    .enlace-boton:focus-visible{outline:2px solid var(--dorado);outline-offset:3px}
+    .boton:disabled,.enlace-boton:disabled{opacity:.6;cursor:default}
+
     .spinner{width:30px;height:30px;border:3px solid var(--dorado-claro);border-top-color:var(--azul);border-radius:50%;animation:spin .8s linear infinite;margin:10px auto}
     @keyframes spin{to{transform:rotate(360deg)}}
     .error-titulo{font-size:26px;font-weight:500;color:var(--error);margin-top:14px}

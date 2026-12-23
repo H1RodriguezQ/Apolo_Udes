@@ -47,7 +47,9 @@ const pub = (extra = {}) => ({
   nombreCompleto: 'Ana Ruiz Peña', programa: 'Ingeniería de Sistemas', facultad: 'Ingenierías',
   invitadosPermitidos: 2, cuposUsados: 0, ...extra,
 });
-const inv = (extra = {}) => ({ graduandoId: 'g-ver', graduandoNombre: 'Ana Ruiz Peña', nombreInvitado: 'Luz Mar', estado: 'enviado', codigoQr: 'INV-ABC123', ...extra });
+const inv = (extra = {}) => ({ graduandoId: 'g-ver', graduandoNombre: 'Ana Ruiz Peña', nombreInvitado: 'Luz Mar', estado: 'enviado', codigoQr: 'INV-ABC123', titularFecha: Timestamp.now(), titularVersion: '2026-12', ...extra });
+// Recién registrado: el invitado todavía no abre su invitación.
+const nuevo = (extra = {}) => { const { titularFecha, titularVersion, ...d } = inv(extra); return d; };
 await sembrar({
   'configuracion/evento': evento,
   'graduandos/g-nuevo': { nombres: 'Ana' }, 'graduandos/g-errores': { nombres: 'Ana' },
@@ -57,6 +59,7 @@ await sembrar({
   'graduandos_publico/g-raro': pub({ nombreCompleto: '<img src=x onerror=alert(1)>' }),
   'invitados/i-ver': inv(), 'invitados/i-sin': inv({ codigoQr: null }), 'invitados/i-no': inv({ codigoQr: 'INV-NO1' }),
   'invitados/i-anulado': inv({ estado: 'anulado' }), 'invitados/i-raro': inv({ nombreInvitado: '<img src=x onerror=alert(1)>' }),
+  'invitados/i-nuevo': nuevo({ codigoQr: 'INV-NUEVO1' }), 'invitados/i-noaut': nuevo({ codigoQr: 'INV-NOAUT' }), 'invitados/i-raro2': nuevo({ codigoQr: 'INV-RARO2' }),
   'directivos/d1': { nombre: 'Dir Uno', cargo: 'Decano', facultad: 'Ingenierías', confirmacion: 'pendiente', codigoQr: 'DIR-1' },
 });
 
@@ -228,6 +231,33 @@ caso('invitación con QR: descarga la imagen y no pide confirmar', '/mi-qr.html?
   const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar invitación' }).click()]);
   if (readFileSync(await d.path()).length < 50000) throw new Error('imagen vacía');
 });
+caso('invitación nueva: primero autoriza, queda la prueba y no se vuelve a pedir', '/mi-qr.html?id=i-nuevo', async (page) => {
+  await ver(page, 'Autorizo y ver mi código');
+  igual(await page.getByText('INV-NUEVO1').count(), 0, 'código antes de autorizar');
+  await page.getByRole('button', { name: 'Autorizo y ver mi código' }).click();
+  await ver(page, 'INV-NUEVO1');
+  const inv = await leer('invitados/i-nuevo');
+  igual(inv.titularVersion, '2026-12', 'versión');
+  if (!inv.titularFecha) throw new Error('sin fecha');
+  await page.reload();
+  await ver(page, 'INV-NUEVO1');
+});
+caso('invitación nueva: no autoriza, se confirma y pide el borrado', '/mi-qr.html?id=i-noaut', async (page) => {
+  await page.getByRole('button', { name: 'No autorizo: borren mis datos' }).click();
+  await ver(page, /no podrá entrar a la ceremonia/);
+  igual((await leer('invitados/i-noaut')).solicitaBorrado, undefined, 'antes de confirmar');
+  await page.getByRole('button', { name: 'Sí, borren mis datos' }).click();
+  await ver(page, 'Solicitud recibida');
+  const inv = await leer('invitados/i-noaut');
+  igual(inv.solicitaBorrado, true, 'solicitud');
+  igual(inv.confirmacion, 'rechazado', 'confirmación');
+  await page.reload();
+  await ver(page, 'Solicitud recibida');
+});
+caso('mi invitación sin autorizar: no muestra el QR y lleva a autorizar', '/confirmar.html?id=i-raro2', async (page) => {
+  igual(await page.locator('#enlace-codigo').filter({ visible: true }).getAttribute('href'), 'mi-qr.html?id=i-raro2', 'enlace');
+  igual(await page.locator('#qr canvas, #qr img').count(), 0, 'QR');
+});
 caso('invitación: un nombre con HTML se muestra como texto', '/mi-qr.html?id=i-raro', async (page) => {
   await ver(page, '<img src=x onerror=alert(1)>');
   igual(page.ultimoAviso, undefined, 'alert');
@@ -235,7 +265,8 @@ caso('invitación: un nombre con HTML se muestra como texto', '/mi-qr.html?id=i-
 caso('aviso de privacidad: lo que exige la ley', '/privacidad.html', async (page) => {
   for (const t of ['habeasdata@udes.edu.co', 'Superintendencia de Industria y Comercio', '30 días', 'Versión 2026-12']) await ver(page, t);
   const js = readFileSync(new URL('../web/js/invitados-validaciones.js', import.meta.url), 'utf8');
-  if (!js.includes("VERSION_AVISO = '2026-12'")) throw new Error('la versión del aviso y la de invitados no coinciden');
+  const js2 = readFileSync(new URL('../web/js/autorizacion.js', import.meta.url), 'utf8');
+  if (![js, js2].every((t) => t.includes("VERSION_AVISO = '2026-12'"))) throw new Error('la versión del aviso y la de invitados no coinciden');
 });
 for (const p of ['invitados', 'confirmar', 'directivos', 'mi-qr']) {
   caso(`${p}.html sin red: avisa a los 20 segundos`, `/${p}.html?id=x`, { bloquear: true, espera: 24000 }, (page) => ver(page, 'No se pudo cargar'));

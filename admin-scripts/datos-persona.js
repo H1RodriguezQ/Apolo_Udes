@@ -8,6 +8,10 @@
 //   node datos-persona.js --documento 1098765432 --aplicar
 //       -> borra lo suyo como INVITADO y libera su cupo
 //
+//   node datos-persona.js --solicitudes [--aplicar]
+//       -> quienes tocaron "No autorizo: borren mis datos" en su invitación;
+//          con --aplicar los borra a todos
+//
 // Si la persona es graduando, no se borra desde aquí: hay que hacerlo en la
 // app (Graduandos > Eliminar), porque arrastra a sus invitados.
 // La bitácora no se puede modificar: si la nombra, se avisa.
@@ -36,7 +40,24 @@ async function borrarInvitado(db, invitado) {
   });
 }
 
+// Los que pidieron el borrado desde su invitación (web/js/autorizacion.js).
+async function atenderSolicitudes() {
+  const { db } = conectar();
+  const pedidos = (await db.collection("invitados").where("solicitaBorrado", "==", true).get()).docs;
+  for (const d of pedidos) {
+    const { fechaConfirmacion: f } = d.data();
+    console.log("  " + d.id + "  pedido el " + (f ? f.toDate().toISOString().slice(0, 10) : "?"));
+  }
+  if (!bandera("aplicar")) {
+    console.log("\n  " + pedidos.length + " solicitudes de borrado. No se borro nada (usa --aplicar).\n");
+    return;
+  }
+  for (const d of pedidos) await borrarInvitado(db, d);
+  console.log("\n  [OK] Borrados: " + pedidos.length + "\n");
+}
+
 async function main() {
+  if (bandera("solicitudes")) return atenderSolicitudes();
   const documento = opcion("documento");
   if (!documento || !/^[1-9A-Za-z][A-Za-z0-9]{5,14}$/.test(documento)) salirConError("Uso: node datos-persona.js --documento <cedula o documento> [--aplicar]");
   const { db } = conectar();

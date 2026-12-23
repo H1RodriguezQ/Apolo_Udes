@@ -44,7 +44,15 @@ service cloud.firestore {
     function tienePerfilActivo() {
       return autenticado()
         && exists(rutaPerfil())
-        && get(rutaPerfil()).data.get('estado', 'activo') == 'activo';
+        && get(rutaPerfil()).data.get('estado', 'activo') == 'activo'
+        && segundoPasoCumplido();
+    }
+
+    // Si la cuenta activo la verificacion en dos pasos, solo sirve una sesion
+    // que haya pasado por el segundo paso (Firebase lo escribe en el token).
+    function segundoPasoCumplido() {
+      return get(rutaPerfil()).data.get('dosPasos', false) != true
+        || request.auth.token.firebase.get('sign_in_second_factor', '') != '';
     }
 
     function rol() {
@@ -338,6 +346,24 @@ service cloud.firestore {
 
       allow update: if confirmacionValida();
 
+      // El propio invitado autoriza el uso de sus datos antes de ver su codigo
+      // (Ley 1581, art. 9). Una sola vez y con la hora del servidor.
+      allow update: if
+           soloCambia(['titularFecha', 'titularVersion'])
+        && !('titularFecha' in resource.data)
+        && resource.data.get('estado', '') != 'anulado'
+        && request.resource.data.titularFecha == request.time
+        && request.resource.data.titularVersion is string
+        && request.resource.data.titularVersion.matches("^20[0-9]{2}-[0-9]{2}$");
+
+      // No autoriza: queda como que no asistira y pide que borren sus datos.
+      allow update: if
+           soloCambia(['confirmacion', 'fechaConfirmacion', 'solicitaBorrado'])
+        && resource.data.get('confirmacion', 'pendiente') == 'pendiente'
+        && request.resource.data.confirmacion == 'rechazado'
+        && request.resource.data.fechaConfirmacion == request.time
+        && request.resource.data.solicitaBorrado == true;
+
       allow create, update, delete: if esAdmin();
     }
 
@@ -427,8 +453,10 @@ service cloud.firestore {
       allow create: if
            (esOperador() || esAdmin())
         && request.resource.data.keys().hasOnly([
-             'codigo', 'puntoValidacion', 'operadorId', 'timestamp'
+             'codigo', 'puntoValidacion', 'operadorId', 'tablet', 'timestamp'
            ])
+        && request.resource.data.get('tablet', '') is string
+        && request.resource.data.get('tablet', '').size() <= 32
         && request.resource.data.codigo == codigo
         && codigo.matches("^[A-Za-z0-9_-]{1,64}$")
         && request.resource.data.operadorId == request.auth.uid
@@ -437,6 +465,25 @@ service cloud.firestore {
         && (esAdmin() || request.resource.data.puntoValidacion == puntoAsignado());
 
       allow update, delete: if false;
+    }
+
+    // --------------------------------------------------------------- presencia
+    // Que tablet responde por cada entrada y si sigue con internet (avisa cada
+    // 20 s). Con esto, cuando falla la red, cada familia entra por una sola
+    // entrada (lib/data/services/puertas_service.dart). No tiene datos de
+    // invitados. Cualquier operador puede marcar cerrada la otra entrada.
+
+    match /presencia/{punto} {
+      allow get, list: if esStaff();
+      allow create, update: if (esOperador() || esAdmin())
+        && request.resource.data.keys().hasOnly(['tablet', 'operadorId', 'activa', 'hora'])
+        && punto.matches("^Entrada [0-9]$")
+        && esTexto(request.resource.data.tablet, 32)
+        && request.resource.data.operadorId == request.auth.uid
+        && request.resource.data.hora == request.time
+        && request.resource.data.activa is bool
+        && (esAdmin() || !request.resource.data.activa || punto == puntoAsignado());
+      allow delete: if esAdmin();
     }
 
     // ------------------------------------------------------- historico_ceremonias

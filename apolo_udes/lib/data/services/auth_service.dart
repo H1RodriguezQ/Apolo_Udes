@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
@@ -5,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import '../../firebase_options.dart';
 import '../models/models.dart';
+import 'dos_pasos_service.dart';
 
 /// Autenticacion contra Firebase Auth.
 ///
@@ -30,6 +32,9 @@ class AuthService {
         email: correo.trim().toLowerCase(),
         password: password,
       );
+    } on fb.FirebaseAuthMultiFactorException catch (e) {
+      // La contraseña es correcta; falta el código de la app del celular.
+      throw FaltaCodigoException(e.resolver);
     } on fb.FirebaseAuthException catch (e) {
       throw AuthException(_mensajeDeError(e.code));
     } catch (e) {
@@ -48,6 +53,30 @@ class AuthService {
       await _auth.signOut();
       rethrow;
     }
+  }
+
+  /// Termina de iniciar sesión con el código de la app del celular.
+  static Future<Usuario> terminarConCodigo(fb.MultiFactorResolver pendiente, String codigo) async {
+    final fb.User user;
+    try {
+      final factor = pendiente.hints.firstWhere((h) => h.factorId == 'totp', orElse: () => pendiente.hints.first);
+      final prueba = await fb.TotpMultiFactorGenerator.getAssertionForSignIn(factor.uid, codigo);
+      user = (await pendiente.resolveSignIn(prueba)).user!;
+    } on fb.FirebaseAuthException catch (e) {
+      throw AuthException(DosPasosService.mensaje(e.code));
+    }
+    final Usuario perfil;
+    try {
+      perfil = await _perfilDesdeFirestore(user);
+    } on AuthException {
+      await _auth.signOut();
+      rethrow;
+    }
+    if (perfil.rol == RolUsuario.administrador) {
+      // Por si al activarla se cortó el internet antes de marcar la cuenta.
+      unawaited(DosPasosService.exigir().catchError((Object e) => debugPrint('Dos pasos sin marcar: $e')));
+    }
+    return perfil;
   }
 
   /// Reconstruye el perfil de una sesion existente al reabrir la app.
@@ -213,6 +242,12 @@ class AuthService {
         return 'No fue posible iniciar sesión. Intenta más tarde.';
     }
   }
+}
+
+/// La cuenta tiene verificación en dos pasos y falta el código.
+class FaltaCodigoException implements Exception {
+  final fb.MultiFactorResolver pendiente;
+  FaltaCodigoException(this.pendiente);
 }
 
 class AuthException implements Exception {

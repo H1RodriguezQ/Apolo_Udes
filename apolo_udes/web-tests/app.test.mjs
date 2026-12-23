@@ -60,7 +60,33 @@ async function entrada(page) {
     if (CAPTURAS) await page.screenshot({ path: path.join(CAPTURAS, `entrada-${codigo}.png`) });
   }
 }
-async function recorrer(nombre, correo, pantallas, despues) {
+// El emulador de Auth no tiene códigos de una app (TOTP): se contesta como lo
+// hace Firebase, con las sesiones reales del emulador. La marca del segundo
+// paso va en el token, y las reglas de Firestore la exigen de verdad.
+async function simularDosPasos(page) {
+  let tokens;
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  await page.route(/accounts:signInWithPassword/, async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    const datos = await (await r.fetch()).json();
+    if (!datos.idToken) return json(r, datos, 400);
+    tokens = datos;
+    return json(r, { localId: datos.localId, email: datos.email, mfaPendingCredential: 'pendiente',
+      mfaInfo: [{ mfaEnrollmentId: 'f1', displayName: 'App', enrolledAt: new Date().toISOString(), totpInfo: {} }] });
+  });
+  await page.route(/accounts\/mfaSignIn:finalize/, (r) => {
+    if (r.request().method() !== 'POST') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    const { mfaPendingCredential, totpVerificationInfo } = r.request().postDataJSON();
+    if (mfaPendingCredential !== 'pendiente' || totpVerificationInfo.verificationCode !== '123456') {
+      return json(r, { error: { code: 400, message: 'INVALID_CODE' } }, 400);
+    }
+    const [cabeza, cuerpo] = tokens.idToken.split('.');
+    const c = JSON.parse(Buffer.from(cuerpo, 'base64url'));
+    c.firebase = { ...c.firebase, sign_in_second_factor: 'totp', second_factor_identifier: 'f1' };
+    return json(r, { idToken: [cabeza, Buffer.from(JSON.stringify(c)).toString('base64url'), ''].join('.'), refreshToken: tokens.refreshToken });
+  });
+}
+async function recorrer(nombre, correo, pantallas, despues, antes) {
   const ctx = await navegador.newContext({ viewport: { width: 1280, height: 800 }, locale: 'es-CO', permissions: ['camera'] });
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
@@ -84,6 +110,7 @@ async function recorrer(nombre, correo, pantallas, despues) {
     headers['content-security-policy'] = headers['content-security-policy'].replace('connect-src ', 'connect-src http://localhost:8080 http://localhost:9099 ');
     await r.fulfill({ response: resp, headers });
   });
+  if (antes) await antes(page);
   try {
     await page.goto(BASE + '/');
     await page.locator('#carga').waitFor({ state: 'detached' });
@@ -119,6 +146,16 @@ await Promise.all([
     [null, /^Graduandos/], [/^Graduandos/, /Agregar graduando/], [/^Invitados/, /^Invitados/], [/^Directivos/, /Agregar directivo|Nuevo directivo/],
     [/^Hist/, /^Hist/], [/^Ajustes/, /Finalizar ceremonia/],
   ]),
+  recorrer('dos pasos', 'dospasos@prueba.test', [[null, /Código de verificación/]], async (page) => {
+    await escribir(page, page.locator('input').last(), '99999');
+    await page.keyboard.type('9');
+    await page.getByText(/Código incorrecto/).first().waitFor({ state: 'attached' });
+    await escribir(page, page.locator('input').last(), '12345');
+    await page.keyboard.type('6');
+    await page.getByRole('button', { name: /^Graduandos/ }).first().click();
+    // Los datos llegan: las reglas aceptaron la sesión con segundo paso.
+    await page.getByRole('button', { name: 'Eliminar' }).first().waitFor({ state: 'attached' });
+  }, simularDosPasos),
   recorrer('operador', 'operador@prueba.test', [[null, /Encender cámara/], [/Encender cámara/, /Apunta al código/]], entrada),
 ]);
 await navegador.close();

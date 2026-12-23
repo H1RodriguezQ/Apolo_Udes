@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../../../core/planeador_correos.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/models.dart';
 import '../../../providers/app_provider.dart';
@@ -278,7 +279,21 @@ class _TarjetaAtencion extends StatelessWidget {
         .where((i) => i.estado == EstadoInvitacion.enviada || i.estado == EstadoInvitacion.pendiente)
         .length;
 
+    final fecha = provider.fechaCeremonia;
+    final enCola = provider.correosEnCola;
+    final noAlcanzan =
+        fecha != null && !alcanzanLosCorreos(enCola: enCola, ahora: DateTime.now(), ceremonia: fecha);
+
     final filas = [
+      if (noAlcanzan)
+        (
+          enCola,
+          'Correos en cola que no alcanzan a salir antes de la ceremonia. Comparta los enlaces por WhatsApp',
+          'Ver correos',
+          _irCorreos,
+          AppColors.errorLight,
+          AppColors.errorText
+        ),
       (
         sinInvitados,
         'Graduandos que no han registrado invitados',

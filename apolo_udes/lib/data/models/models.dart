@@ -158,10 +158,13 @@ class Invitacion {
   final DateTime? fechaEnvio;
   final String? codigoQr;
 
+  /// El correo con la invitación todavía no ha salido.
+  final bool correoEnCola;
+
   Invitacion({
     required this.id, required this.invitado, required this.graduandoId,
     required this.graduandoNombre, required this.tipo, required this.estado,
-    this.fechaEnvio, this.codigoQr,
+    this.fechaEnvio, this.codigoQr, this.correoEnCola = false,
   });
 }
 
@@ -170,12 +173,13 @@ class Confirmacion {
   final String invitado;
   final String documento;
   final String graduandoNombre;
+  final String graduandoId;
   final EstadoConfirmacion estado;
   final String? codigoQr;
 
   Confirmacion({
     required this.id, required this.invitado, required this.documento,
-    required this.graduandoNombre, required this.estado, this.codigoQr,
+    required this.graduandoNombre, this.graduandoId = '', required this.estado, this.codigoQr,
   });
 }
 

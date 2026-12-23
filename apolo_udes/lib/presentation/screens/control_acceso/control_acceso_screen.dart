@@ -73,6 +73,7 @@ class _ControlAccesoScreenState extends State<ControlAccesoScreen> {
   RegistroAcceso? _ultimoResultado;
   bool _resultadoValido = false;
   String _mensajeDenegado = 'Código no válido';
+  AvisoLectura? _aviso;
 
   // Códigos ya procesados y la última vez que la cámara los vio. Mientras
   // un código siga frente a la cámara (visto hace menos de 3 s) no se vuelve
@@ -118,6 +119,7 @@ class _ControlAccesoScreenState extends State<ControlAccesoScreen> {
       setState(() {
         _procesando = false;
         _mensajeDenegado = 'Error de conexión, intente de nuevo';
+        _aviso = null;
         _ultimoResultado = RegistroAcceso(
           id: 'invalid',
           nombre: 'No verificado',
@@ -134,7 +136,9 @@ class _ControlAccesoScreenState extends State<ControlAccesoScreen> {
 
     String mensajeDenegado = 'Código no válido';
     if (resultado == null) {
-      if (provider.codigoYaUsado(codigo)) {
+      if (provider.avisoLectura != null) {
+        mensajeDenegado = provider.avisoLectura!.detalle;
+      } else if (provider.codigoYaUsado(codigo)) {
         mensajeDenegado = 'Código ya utilizado';
       } else {
         mensajeDenegado = 'Código QR inválido o no registrado';
@@ -144,6 +148,7 @@ class _ControlAccesoScreenState extends State<ControlAccesoScreen> {
     setState(() {
       _procesando = false;
       _mensajeDenegado = mensajeDenegado;
+      _aviso = resultado == null ? provider.avisoLectura : null;
       _ultimoResultado = resultado ??
           RegistroAcceso(
             id: 'invalid',
@@ -240,10 +245,7 @@ class _ControlAccesoScreenState extends State<ControlAccesoScreen> {
       cuerpo: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Mientras esta tablet está sin internet no se entera de lo que
-          // validó la otra entrada, así que el mismo QR podría aceptarse en
-          // las dos hasta reconectar. Se avisa siempre que pase.
-          if (!provider.enLinea) ...[const _AvisoSinConexion(), const SizedBox(height: 20)],
+          const _AvisoEntradas(separacion: 20),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -269,6 +271,7 @@ class _ControlAccesoScreenState extends State<ControlAccesoScreen> {
                       registro: _ultimoResultado,
                       valido: _resultadoValido,
                       mensajeDenegado: _mensajeDenegado,
+                      aviso: _aviso,
                       procesando: _procesando,
                     ),
                     const SizedBox(height: 16),
@@ -328,7 +331,7 @@ class _ControlAccesoScreenState extends State<ControlAccesoScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          if (!provider.enLinea) ...[const _AvisoSinConexion(), const SizedBox(height: 14)],
+          const _AvisoEntradas(separacion: 14),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: SizedBox(height: celular ? 240 : 260, child: _buildCameraArea()),
@@ -338,6 +341,7 @@ class _ControlAccesoScreenState extends State<ControlAccesoScreen> {
             registro: _ultimoResultado,
             valido: _resultadoValido,
             mensajeDenegado: _mensajeDenegado,
+            aviso: _aviso,
             procesando: _procesando,
           ),
           const SizedBox(height: 14),
@@ -589,9 +593,73 @@ class _Esquinas extends StatelessWidget {
   }
 }
 
-/// Aviso cuando la tablet no tiene internet.
-class _AvisoSinConexion extends StatelessWidget {
-  const _AvisoSinConexion();
+/// Avisos sobre el internet de esta entrada y de la otra: cuando falla, cada
+/// familia entra solo por la entrada que le toca.
+class _AvisoEntradas extends StatelessWidget {
+  final double separacion;
+  const _AvisoEntradas({required this.separacion});
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+    final avisos = <Widget>[
+      if (!provider.enLinea)
+        const _Aviso(
+          'Sin conexión: siga leyendo. Esta tablet deja pasar a las familias de su entrada '
+          'y le dice a quién enviar a la otra. Las lecturas suben solas al reconectar.',
+        ),
+      if (provider.hayOtraTabletEnMiEntrada)
+        _Aviso(
+          'Otra tablet responde por esta entrada. Sin internet solo valida esa.',
+          boton: 'Usar esta en su lugar',
+          alConfirmar: provider.reemplazarTablet,
+          pregunta: 'Hágalo solo si la otra tablet está apagada o dañada. Si las dos siguen '
+              'leyendo sin internet, un código podría entrar dos veces.',
+        ),
+      for (final p in provider.entradasSinSenal)
+        _Aviso(
+          'La $p perdió el internet. Sus familias entran solo por allá.',
+          boton: 'Ya no está en uso',
+          alConfirmar: () => provider.cerrarEntrada(p),
+          pregunta: 'Hágalo solo si nadie está leyendo códigos en la $p. Desde ahora sus '
+              'familias entrarán por la otra entrada.',
+        ),
+    ];
+    if (avisos.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final a in avisos) ...[a, SizedBox(height: separacion)]],
+    );
+  }
+}
+
+class _Aviso extends StatelessWidget {
+  final String texto;
+  final String? boton;
+  final String pregunta;
+  final Future<void> Function()? alConfirmar;
+  const _Aviso(this.texto, {this.boton, this.pregunta = '', this.alConfirmar});
+
+  Future<void> _confirmar(BuildContext context) async {
+    final mensajes = ScaffoldMessenger.of(context);
+    final si = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(boton!),
+        content: Text(pregunta),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+          ElevatedButton(onPressed: () => Navigator.pop(d, true), child: const Text('Sí, continuar')),
+        ],
+      ),
+    );
+    if (si != true) return;
+    try {
+      await alConfirmar!().timeout(const Duration(seconds: 6));
+    } catch (_) {
+      mensajes.showSnackBar(const SnackBar(content: Text('No se pudo cambiar: revise el internet e intente de nuevo.')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -601,17 +669,26 @@ class _AvisoSinConexion extends StatelessWidget {
         color: AppColors.warningLight,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 4,
         children: [
-          Icon(Icons.wifi_off_rounded, color: AppColors.warningText, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Sin conexión: los accesos se validan con la información guardada en esta '
-              'tablet y se sincronizan al reconectar. Mientras tanto, la otra entrada no ve estas lecturas.',
-              style: TextStyle(color: AppColors.warningText, fontSize: 13, height: 1.4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.wifi_off_rounded, color: AppColors.warningText, size: 20),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(texto, style: TextStyle(color: AppColors.warningText, fontSize: 13, height: 1.4)),
+                ),
+              ],
             ),
           ),
+          if (boton != null) TextButton(onPressed: () => _confirmar(context), child: Text(boton!)),
         ],
       ),
     );
@@ -625,8 +702,9 @@ class _ResultadoGrande extends StatelessWidget {
   final RegistroAcceso? registro;
   final bool valido;
   final String mensajeDenegado;
+  final AvisoLectura? aviso;
   final bool procesando;
-  const _ResultadoGrande({required this.registro, required this.valido, required this.mensajeDenegado, required this.procesando});
+  const _ResultadoGrande({required this.registro, required this.valido, required this.mensajeDenegado, required this.procesando, this.aviso});
 
   @override
   Widget build(BuildContext context) {
@@ -637,6 +715,8 @@ class _ResultadoGrande extends StatelessWidget {
             ? (AppColors.surfaceVariant, AppColors.textSecondary, Icons.qr_code_2_rounded, 'Esperando lectura')
             : valido
                 ? (AppColors.successLight, AppColors.successText, Icons.check_rounded, 'Puede ingresar')
+                : aviso != null
+                    ? (AppColors.infoLight, AppColors.infoText, Icons.directions_walk_rounded, aviso!.titulo)
                 : yaUsado
                     ? (AppColors.warningLight, AppColors.warningText, Icons.warning_amber_rounded, 'Código ya utilizado')
                     : (AppColors.errorLight, AppColors.errorText, Icons.close_rounded, 'No puede ingresar');

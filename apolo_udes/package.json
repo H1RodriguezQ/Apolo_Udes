@@ -6,7 +6,8 @@
     "test": "npm run test:reglas && npm run test:paginas",
     "test:reglas": "firebase emulators:exec --only firestore --project demo-apolo \"node rules-tests/tiempo-registro.test.mjs && node rules-tests/contacto-invitado.test.mjs && node rules-tests/permisos.test.mjs\"",
     "test:paginas": "node web-tests/preparar.mjs && firebase emulators:exec --config firebase.pruebas.json --only firestore,auth,hosting --project apolo-udes \"node web-tests/paginas.test.mjs\"",
-    "test:app": "node web-tests/preparar.mjs build/web-pruebas && firebase emulators:exec --config firebase.pruebas.json --only firestore,auth,hosting --project apolo-udes \"node ../admin-scripts/sembrar-emulador.js && node web-tests/app.test.mjs\""
+    "test:app": "node web-tests/preparar.mjs build/web-pruebas && firebase emulators:exec --config firebase.pruebas.json --only firestore,auth,hosting --project apolo-udes \"node ../admin-scripts/sembrar-emulador.js && node web-tests/app.test.mjs\"",
+    "test:android": "node web-tests/preparar.mjs && firebase emulators:exec --config firebase.pruebas.json --only firestore,auth --project apolo-udes \"bash integration_test/correr.sh\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",
