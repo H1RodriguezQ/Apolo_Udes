@@ -39,7 +39,7 @@ Storage cerrado y regeneración de códigos).
 | S-09 | Divulgación de información | Diez documentos de prueba tienen IDs que se pueden adivinar (hora en milisegundos o `XLSX...`) | Se borraron con `borrar-pruebas.js` (29 documentos, con respaldo y registro en la bitácora) | Salida del script antes (29) y después (0) | Corregido |
 | S-10 | Repudio | Un operador niega haber validado una entrada | `validaciones` y `auditoria` son de solo inserción, con `operadorId == uid` y hora del servidor | Pruebas de reglas secciones E y F | Controlado desde el diseño |
 | S-11 | Divulgación de información | Alguien descarga la lista completa de graduandos o invitados | `list` negado a anónimos; solo el administrador lista graduandos; el personal, invitados | Pruebas de reglas sección A | Controlado desde el diseño |
-| S-12 | Denegación de servicio | Se cae internet durante la ceremonia | La tablet sigue validando con su caché y envía los usos al volver la conexión | Prueba en la tablet en modo avión | Por probar |
+| S-12 | Denegación de servicio | Se cae internet durante la ceremonia | La tablet sigue validando con su caché y envía los usos al volver la conexión | `integration_test/`: Android en modo avión, en cada cambio | Corregido; falta el simulacro con las tablets reales |
 | S-13 | Suplantación, Manipulación | Un script con la configuración copiada habla directo con Firestore | App Check: reCAPTCHA v3 en la web y token por tablet (ver `FORTALECIMIENTO.md`) | Métricas de App Check en la consola | Listo en el código; falta activar |
 | S-14 | Suplantación | Otra página mete Apolo en un marco para engañar (clickjacking) o se filtra la URL con el ID del invitado | Encabezados `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS | Encabezados en la respuesta del sitio publicado | Corregido |
 | S-15 | Suplantación | Instalan una APK falsa encima de la real | APK firmada con llave propia (`crear-llave-apk.ps1`) | Huella SHA-256 de la APK | Listo; falta crear la llave |
@@ -51,11 +51,11 @@ Storage cerrado y regeneración de códigos).
 
 ## 4. Riesgos que quedan
 
-- **S-12 y el uso único sin internet.** Si una tablet está sin conexión, no puede
-  preguntarle al servidor si el código ya se usó en la otra entrada. Acepta el código
-  según su lista local y lo reporta al volver la conexión. El riesgo es bajo porque las
-  dos entradas tienen buena señal y la ventana es de segundos, pero hay que decirlo en
-  el libro.
+- **S-12 y el uso único sin internet.** Sin conexión, cada familia entra solo por la
+  entrada que le toca, así que las dos tablets no aceptan el mismo código. Queda una
+  ventana de hasta 45 segundos justo al caerse la red, mientras la otra entrada se entera.
+  Si en ese momento entrara un código repetido, queda en la bitácora como "Posible doble
+  entrada" al reconectar. Hay que decirlo en el libro.
 - **S-05.** Se puede cerrar del todo si en el futuro se pasa al plan Blaze y la
   creación de cuentas se hace con una Cloud Function.
 - **Llave de servicio.** Hay una copia vieja en `C:\apolo_udes_fix\claves`, que se debe

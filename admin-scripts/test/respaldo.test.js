@@ -166,6 +166,18 @@ test("datos de una persona: consulta, borrado y cupos sin huecos", async () => {
   assert.equal(correr("datos-persona.js", "--documento", "abc").codigo, 1);
 });
 
+test("quien no autorizó en su invitación: se lista y con --aplicar se borra", async () => {
+  await sembrar();
+  await db.doc("invitados/i2").update({ confirmacion: "rechazado", solicitaBorrado: true, fechaConfirmacion: Timestamp.now() });
+  assert.match(correr("datos-persona.js", "--solicitudes").salida, /1 solicitudes de borrado/);
+  assert.ok((await todo())["invitados/i2"]);
+  const r = correr("datos-persona.js", "--solicitudes", "--aplicar");
+  assert.equal(r.codigo, 0, r.salida);
+  const d = await todo();
+  assert.ok(!d["invitados/i2"] && !d["invitados_documentos/g1_1098765402"] && d["invitados/i1"] && d["invitados/i3"]);
+  assert.equal(d["graduandos_publico/g1"].cuposUsados, 2);
+});
+
 test("lista para imprimir: solo quienes pueden entrar, sin cédula completa ni HTML ajeno", async () => {
   await sembrar();
   await db.doc("invitados/i1").update({ estado: "anulado" });

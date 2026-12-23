@@ -40,7 +40,8 @@ Seguir "Si ya estaba instalado" en [`apps-script/README.md`](../../apps-script/R
 
 ## 5. Comprobar
 
-- [ ] `version.json` muestra la versión nueva.
+- [ ] `node comprobar-publicado.js` (en `admin-scripts`) no marca nada por corregir. Mientras App
+      Check no esté aplicado, ese es el único `[X]` esperado.
 - [ ] `privacidad.html` abre, y un registro de prueba termina y llega el correo.
 - [ ] La app web entra, y el panel de Acceso enciende la cámara.
 - [ ] Una tablet lee el QR de prueba dos veces: la segunda dice "Código ya utilizado".

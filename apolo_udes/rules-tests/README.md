@@ -59,6 +59,9 @@ con el mismo comando.
 
 ### Permisos, autorización de datos y anulación (`permisos.test.mjs`)
 
+También la autorización del propio invitado y su solicitud de borrado, qué tablet responde
+por cada entrada (`presencia`) y que con dos pasos la contraseña sola no abra nada.
+
 23 casos: qué puede leer cada rol en las 13 colecciones, que ningún invitado
 entra sin la prueba de la autorización de datos (fecha del servidor y versión
 del aviso), que un invitado anulado ya no puede responder y que anular a uno

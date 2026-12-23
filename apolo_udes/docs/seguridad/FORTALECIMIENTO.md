@@ -21,6 +21,10 @@ que se configure, así la app nunca deja de funcionar a mitad de camino.
 | S-25 | Android sin copia en la nube (`allowBackup=false`) y sesión que borra la caché al cerrar | Que los datos queden en la cuenta de Google de la tablet o en el equipo | Activo en la próxima APK |
 | S-26 | Restauración (`restaurar.js`) y borrado al terminar (`fin-ceremonia.js`) | Un respaldo que no se puede usar, o guardar datos más de lo prometido | Activo, con 8 pruebas |
 | S-27 | Revisión automática en cada cambio (GitHub Actions) y avisos de Dependabot | Publicar algo roto o con bibliotecas inseguras | Activo al unir los PR |
+| S-28 | Una sola entrada por familia cuando falla el internet (`puertas_service.dart`) | Que un código entre por las dos puertas mientras una tablet no tiene internet | Activo en la próxima APK, con pruebas en un Android en modo avión |
+| S-29 | Verificación en dos pasos del administrador con una app de códigos | Que baste con robarse la contraseña | Lista en la app y en las reglas; falta habilitarla (paso 5) |
+| S-30 | La app no abre en una tablet sin PIN, patrón o clave | Que quien encuentre la tablet vea la lista | Activo en la próxima APK |
+| S-31 | Cada invitado autoriza el uso de sus datos antes de ver su código | Depender solo de lo que dice el graduando | Activo al publicar |
 
 ## Pasos que hace el administrador (una sola vez)
 
@@ -79,10 +83,32 @@ cd C:\Apolo-Udes\admin-scripts
 node respaldo.js
 ```
 
+### 5. Verificación en dos pasos de los administradores (S-29)
+Es gratis (hasta 3.000 personas al día) y no pide tarjeta.
+1. Firebase Console → **Authentication** → **Configuración** → *Actualizar* a
+   "Firebase Authentication con Identity Platform".
+2. ```powershell
+   cd C:\Apolo-Udes\admin-scripts
+   node dos-pasos.js --habilitar
+   ```
+3. Cada administrador: **Ajustes → Verificación en dos pasos de su cuenta → Activar**, con
+   Google Authenticator u otra app de códigos.
+4. `node dos-pasos.js` dice quién falta. Si alguien pierde el celular:
+   `node dos-pasos.js --quitar correo@udes.edu.co`.
+
+Aparte, activarla también en las cuentas de Google y GitHub que administran el proyecto.
+
+### 6. Comprobar lo publicado
+Después de cada publicación, `node comprobar-publicado.js` (en `admin-scripts`) mira
+desde afuera la versión, las defensas de las páginas, que nadie pueda listar datos y si
+App Check ya está aplicado.
+
+### 7. Control de cambios
+En GitHub, **Settings → Branches → Add rule** para `main`: exigir pull request y las
+pruebas `flutter`, `emuladores`, `android`, `correos` y `dependencias`.
+
 ## Lo que no se hizo y por qué
-- **Verificación en dos pasos dentro de Apolo y copias automáticas:** exigen el plan
-  de pago. La de las cuentas de Google que administran Firebase, GitHub y el correo
-  es gratis y sí hay que activarla.
+- **Copias automáticas de la base:** exigen el plan de pago; se hacen con `respaldo.js`.
 - **Verificar el correo de cada invitado o poner captcha en el registro:** se
   consideró exagerado. Cada graduando tiene máximo 2 o 3 cupos, así que el
   abuso posible ya está limitado, y App Check frena a los scripts.

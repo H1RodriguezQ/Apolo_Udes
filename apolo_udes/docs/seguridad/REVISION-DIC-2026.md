@@ -82,6 +82,9 @@ cosas que fallaban sin avisar:
 | El respaldo omitía dos colecciones y no había cómo restaurarlo. | Completo, con `restaurar.js` y prueba de ida y vuelta. |
 | 10 fallas conocidas en bibliotecas de `admin-scripts` (2 críticas). | 0 en los tres `package-lock.json`. |
 
+Agregado el 23 de diciembre: S-28 a S-31 de `FORTALECIMIENTO.md` (una sola entrada sin
+internet, dos pasos, bloqueo de la tablet y autorización de cada invitado).
+
 Limitaciones conocidas y aceptadas: los hallazgos 4, 5 y 6 de arriba; y una misma
 cédula puede quedar invitada por dos graduandos distintos (dos hermanos que se
 gradúan), con un código por cada invitación.
