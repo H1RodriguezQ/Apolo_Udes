@@ -474,7 +474,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen> {
               Expanded(
                 child: CampoConEtiqueta(
                   etiqueta: 'Tiempo para registrar invitados',
-                  nota: '(desde que el graduando abre su enlace)',
+                  nota: '(desde que toca Empezar)',
                   campo: DropdownButtonFormField<int>(
                     initialValue: _minutosRegistro,
                     items: [
