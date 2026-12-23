@@ -10,10 +10,17 @@ que se configure, así la app nunca deja de funcionar a mitad de camino.
 | S-14 | Encabezados de seguridad en la web | Que otra página meta Apolo en un marco para engañar al usuario (clickjacking), que el navegador adivine tipos de archivo, y que se filtre la dirección con el ID del invitado | Activo al publicar |
 | S-15 | APK firmada con llave propia | Que alguien instale una APK falsa encima de la real | Listo; falta crear la llave (una vez) |
 | S-16 | Código ofuscado en la APK | Que se lea fácil el código si sacan la APK de una tablet | Activo con `scripts\compilar.ps1 apk` |
-| S-17 | Cierre de sesión del administrador tras 15 min sin uso | Que alguien use la cuenta del admin en un equipo que quedó abierto | Activo, con 3 pruebas automáticas |
+| S-17 | Cierre de sesión del administrador sin uso (10 min por defecto) | Que alguien use la cuenta del admin en un equipo que quedó abierto | Activo, con 3 pruebas automáticas |
 | S-18 | Respaldo manual de la base (`respaldo.js`) | Perder datos si algo se borra por error (el plan gratis no tiene copias) | Activo; correrlo antes de cada ceremonia |
 | S-19 | El nombre del graduando guardado en el invitado tiene que ser el real | Que alguien registre invitados con un nombre de graduando inventado, que luego sale en las listas | Activo en las reglas, con prueba |
 | S-20 | Fecha de cierre del registro de invitados (Ajustes) | Que se sigan registrando invitados hasta el día del grado con un enlace reenviado | Activo en las reglas, con 2 pruebas; la fecha la pone el admin |
+| S-21 | Política de seguridad de contenido (CSP) en `firebase.json` | Que un código ajeno corra en las páginas o les mande datos a otros sitios | Activo al publicar; las 6 páginas y la app se probaron con ella en un navegador |
+| S-22 | Bibliotecas de QR servidas desde la propia página | Que cambien el código en cdnjs o unpkg y afecte a Apolo | Activo al publicar |
+| S-23 | La cédula, el correo y el teléfono de los graduandos solo los lee el administrador | Que una tablet perdida o una cuenta de operador exponga la lista | Activo en las reglas, con pruebas |
+| S-24 | Prueba de la autorización de datos en cada invitado (`autorizacionFecha`, `autorizacionVersion`) | No poder demostrar la autorización (Ley 1581, art. 9 y 17) | Activo en las reglas, con pruebas |
+| S-25 | Android sin copia en la nube (`allowBackup=false`) y sesión que borra la caché al cerrar | Que los datos queden en la cuenta de Google de la tablet o en el equipo | Activo en la próxima APK |
+| S-26 | Restauración (`restaurar.js`) y borrado al terminar (`fin-ceremonia.js`) | Un respaldo que no se puede usar, o guardar datos más de lo prometido | Activo, con 8 pruebas |
+| S-27 | Revisión automática en cada cambio (GitHub Actions) y avisos de Dependabot | Publicar algo roto o con bibliotecas inseguras | Activo al unir los PR |
 
 ## Pasos que hace el administrador (una sola vez)
 
@@ -73,10 +80,9 @@ node respaldo.js
 ```
 
 ## Lo que no se hizo y por qué
-- **Política de seguridad de contenido (CSP):** Flutter web necesita permisos
-  amplios para su motor gráfico; una CSP mal puesta deja la web en blanco. Se
-  deja para cuando se pueda probar con calma.
-- **Verificación en dos pasos y copias automáticas:** exigen el plan de pago.
+- **Verificación en dos pasos dentro de Apolo y copias automáticas:** exigen el plan
+  de pago. La de las cuentas de Google que administran Firebase, GitHub y el correo
+  es gratis y sí hay que activarla.
 - **Verificar el correo de cada invitado o poner captcha en el registro:** se
   consideró exagerado. Cada graduando tiene máximo 2 o 3 cupos, así que el
   abuso posible ya está limitado, y App Check frena a los scripts.

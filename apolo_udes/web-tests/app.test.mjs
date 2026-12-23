@@ -1,4 +1,5 @@
-// Abre la app compilada (build/web, con --dart-define=EMULADOR=true) con la CSP
+// Abre la app compilada (build/web-pruebas, hecha con
+// --dart-define=EMULADOR=true: nunca se publica) con la CSP
 // real: entra como administrador y como operador, recorre las pantallas y abre
 // el lector de QR con una cámara simulada. Falla si la CSP bloquea algo.
 import { readFileSync, mkdirSync } from 'node:fs';
@@ -20,7 +21,46 @@ const navegador = await chromium.launch({
   args: ['--disable-features=LocalNetworkAccessChecks', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
 });
 let fallas = 0;
-async function recorrer(nombre, correo, pantallas) {
+// Flutter puede perder letras mientras termina de armar el campo: se revisa lo
+// escrito y, si no quedó igual, se escribe de nuevo.
+async function escribir(page, campo, texto) {
+  for (let i = 0; i < 4; i++) {
+    await campo.click();
+    await page.waitForTimeout(200);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type(texto, { delay: 25 });
+    await page.waitForTimeout(300);
+    if (await campo.inputValue() === texto) return;
+  }
+  throw new Error('no se pudo escribir en el campo');
+}
+// La entrada como la vive el operador, digitando en vez de leer con la cámara
+// (los datos los pone admin-scripts/sembrar-emulador.js).
+async function entrada(page) {
+  for (const [codigo, espera, nombre] of [
+    // Nunca dos veces seguidas la misma respuesta: así no se confunde la de
+    // ahora con la anterior, que se queda en pantalla.
+    ['QR10ABCDEF', /Puede ingresar/, 'Madre de María'],
+    ['QR10ABCDEF', /Código ya utilizado/],
+    ['QR40ABCDEF', /Puede ingresar/, 'Madre de Laura'], // registrada, sin responder nada
+    ['63000100', /Código ya utilizado/], // la cédula de la primera invitación
+    ['63000200', /Puede ingresar/, 'Madre de Jo'], // por cédula
+    ['QR51ABCDEF', /No puede ingresar/], // avisó que no va
+    ['QR20ABCDEF', /Código ya utilizado/], // el QR de quien entró con cédula
+    ['NOEXISTE99', /No puede ingresar/],
+  ]) {
+    await escribir(page, page.locator('input').last(), codigo);
+    await page.keyboard.press('Enter');
+    try {
+      await page.getByText(espera).first().waitFor({ state: 'attached', timeout: 6000 });
+      if (nombre) await page.getByText(nombre).first().waitFor({ state: 'attached', timeout: 6000 });
+    } catch (e) {
+      throw new Error(`al validar ${codigo} no salió ${espera}`);
+    }
+    if (CAPTURAS) await page.screenshot({ path: path.join(CAPTURAS, `entrada-${codigo}.png`) });
+  }
+}
+async function recorrer(nombre, correo, pantallas, despues) {
   const ctx = await navegador.newContext({ viewport: { width: 1280, height: 800 }, locale: 'es-CO', permissions: ['camera'] });
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
@@ -51,8 +91,8 @@ async function recorrer(nombre, correo, pantallas) {
     await page.locator('flt-semantics-placeholder').evaluate((e) => e.click());
     const campos = page.locator('input');
     await campos.nth(1).waitFor();
-    await campos.nth(0).click(); await page.keyboard.type(correo, { delay: 25 });
-    await campos.nth(1).click(); await page.keyboard.type('Prueba-Apolo-2026', { delay: 25 });
+    await escribir(page, campos.nth(0), correo);
+    await escribir(page, campos.nth(1), 'Prueba-Apolo-2026');
     await page.keyboard.press('Enter');
     for (const [boton, espera] of pantallas) {
       if (boton) await page.getByRole('button', { name: boton }).first().click();
@@ -60,6 +100,7 @@ async function recorrer(nombre, correo, pantallas) {
       await page.waitForTimeout(1500);
       if (CAPTURAS) await page.screenshot({ path: path.join(CAPTURAS, `app-${nombre}-${String(boton || 'inicio').replace(/\W+/g, '')}.png`) });
     }
+    if (despues) await despues(page);
     const afuera = [...new Set(pedidos.map((u) => new URL(u)).filter((u) => /^http/.test(u.protocol)).map((u) => u.host))]
       .filter((h) => !/^(127\.0\.0\.1|localhost)|(^|\.)(gstatic|google|googleapis)\.com$/.test(h));
     if (afuera.length) problemas.push('pide archivos a: ' + afuera.join(', '));
@@ -78,7 +119,7 @@ await Promise.all([
     [null, /^Graduandos/], [/^Graduandos/, /Agregar graduando/], [/^Invitados/, /^Invitados/], [/^Directivos/, /Agregar directivo|Nuevo directivo/],
     [/^Hist/, /^Hist/], [/^Ajustes/, /Finalizar ceremonia/],
   ]),
-  recorrer('operador', 'operador@prueba.test', [[null, /Encender cámara/], [/Encender cámara/, /Apunta al código/]]),
+  recorrer('operador', 'operador@prueba.test', [[null, /Encender cámara/], [/Encender cámara/, /Apunta al código/]], entrada),
 ]);
 await navegador.close();
 process.exit(fallas ? 1 : 0);

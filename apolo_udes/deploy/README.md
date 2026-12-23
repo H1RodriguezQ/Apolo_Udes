@@ -1,124 +1,66 @@
-# Preparación de despliegue — TAREA 12
+# Publicar Apolo
 
-Todo lo necesario para llevar el proyecto a producción. **Aquí no se ejecuta
-nada solo**: los dos scripts empiezan en modo simulación y solo escriben si les
-pasas `--aplicar`. Sin `--aplicar` hacen únicamente peticiones de lectura.
+Nada de aquí corre solo. Se publica desde el computador del administrador, con el
+CLI de Firebase y las credenciales en `C:\Apolo-Udes\claves`.
 
-```
-deploy/
-├── README.md        ← este archivo (el orden de pasos)
-├── limpieza.js      ← borra los datos de prueba (simulación por defecto)
-├── arreglos.js      ← repara contadores e índices (simulación por defecto)
-└── lista-borrar.json← listado generado por la simulación de limpieza.js
-```
+## 1. Antes
 
-Requisitos: **Node 18+**, el CLI de Firebase y la cuenta de servicio del
-proyecto en `claves/serviceAccount.json` (esa ruta se pasa como argumento: los
-scripts no traen credenciales).
+1. En GitHub, el cambio tiene todas las revisiones en verde (app, reglas, páginas,
+   correos, respaldos y dependencias).
+2. Si cambió algo visible, subir la versión en `pubspec.yaml` y en
+   `lib/core/constants/app_constants.dart` (una prueba revisa que coincidan). Con eso
+   se sabe qué está publicado: <https://apolo-udes.web.app/version.json>.
+3. `cd C:\Apolo-Udes\admin-scripts` y `node respaldo.js`.
 
----
-
-## Orden de ejecución
-
-### 1. Verificar antes de tocar nada
+## 2. Reglas y páginas, siempre juntas
 
 ```powershell
-cd apolo_udes
-flutter analyze                                                # 0 errores, 0 advertencias
-flutter test test/validadores_graduando_test.dart              # 33 pruebas
-powershell -NoProfile -ExecutionPolicy Bypass -File rules-tests\ejecutar.ps1   # 53 comprobaciones
-```
-
-Si alguna falla, **no se despliega nada**.
-
-### 2. Compilar el APK (necesita JDK 17+)
-
-```powershell
-$env:JAVA_HOME = "$env:TEMP\opencode\jdk17"        # o tu propio JDK
-$env:Path = "$env:JAVA_HOME\bin;$env:Path"
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-flutter build apk --release
-# Sale en: build\app\outputs\flutter-apk\app-release.apk
-```
-
-### 3. Preparar el hosting
-
-```powershell
-flutter build web --release     # genera build\web con las 5 páginas públicas
-Remove-Item hosting -Recurse -Force -ErrorAction SilentlyContinue
-robocopy build\web hosting /E /NFL /NDL /NJH /NJS
-```
-
-`firebase.json` ya apunta a `hosting/`. La carpeta está en `.gitignore`: es
-artefacto de compilación, igual que `build/`.
-
-### 4. Desplegar reglas + hosting
-
-```powershell
-firebase login                                                   # una vez
+cd C:\Apolo-Udes\apolo_udes
+powershell -ExecutionPolicy Bypass -File scripts\compilar.ps1 web
 firebase deploy --only firestore:rules,hosting
 ```
 
-Alternativa sin `firebase login`, usando la cuenta de servicio:
+**No publicar una sin la otra:** desde la 2.5.0 las reglas rechazan un registro sin la
+prueba de la autorización, y esa prueba la manda la página nueva. Si solo se publica
+una de las dos, nadie puede registrar invitados.
+
+## 3. Tablets, el mismo día
 
 ```powershell
-$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\apolo_udes_fix\claves\serviceAccount.json"
-firebase deploy --only firestore:rules,hosting
+powershell -ExecutionPolicy Bypass -File scripts\compilar.ps1 apk
 ```
 
-> Las reglas se han probado contra el emulador (53 casos), pero **el emulador no
-> valida los datos reales**: por eso el paso 5 existe.
+La APK queda en `build\app\outputs\flutter-apk\app-release.apk`. Las tablets con una
+versión anterior a la 2.5.0 dejan de ver la lista de graduandos, porque ahora solo la
+lee el administrador. Hay que instalar la nueva en todas.
 
-### 5. Limpiar los datos de prueba (IRREVERSIBLE)
+## 4. Correos
 
-```powershell
-cd apolo_udes
-node deploy\limpieza.js ..\claves\serviceAccount.json            # simula y escribe lista-borrar.json
-node deploy\limpieza.js ..\claves\serviceAccount.json --aplicar  # borra
-```
+Seguir "Si ya estaba instalado" en [`apps-script/README.md`](../../apps-script/README.md).
 
-`--aplicar` se detiene si la ceremonia configurada en Ajustes no está guardada
-en el Histórico (pantalla Histórico > "Guardar ceremonia actual"), para no
-perder sus números. Al limpiar datos de **prueba** no hace falta guardarla:
-agrega `--sin-historico`. La colección `historico_ceremonias` nunca se borra.
+## 5. Comprobar
 
-Borra 36 documentos de prueba y conserva 19 (el graduando protegido
-`8GikxFi3DOqkqUfe7u1m` con sus 2 cupos y sus 2 invitados, `configuracion`,
-`directivos`, `usuarios` y `auditoria`). Antes de `--aplicar`, copia de
-seguridad:
+- [ ] `version.json` muestra la versión nueva.
+- [ ] `privacidad.html` abre, y un registro de prueba termina y llega el correo.
+- [ ] La app web entra, y el panel de Acceso enciende la cámara.
+- [ ] Una tablet lee el QR de prueba dos veces: la segunda dice "Código ya utilizado".
+- [ ] En el navegador (F12 → Consola) no hay avisos de "Content Security Policy".
 
-```powershell
-gcloud firestore export gs://<bucket>/backup
-```
+## Devolverse
 
-### 6. Reparar lo que falta en los datos (no borra nada)
+- **Páginas:** Firebase → Hosting → historial → Revertir.
+- **Reglas:** Firestore → Reglas → historial → la anterior. Devolver las dos juntas.
+- **Datos:** `node restaurar.js <respaldo>` (ver `admin-scripts/README.md`).
 
-```powershell
-node deploy\arreglos.js ..\claves\serviceAccount.json            # simula
-node deploy\arreglos.js ..\claves\serviceAccount.json --aplicar  # aplica
-```
+## Registro de versiones
 
-| Arreglo | Motivo |
-|---|---|
-| `graduandos_publico/{id}.cuposUsados = 2` | Sin ese contador la página pública cree que van 0 cupos y vuelve a pedir el cupo 1, que ya existe → la regla lo rechaza y el registro público se queda sin responder. |
-| `invitados_documentos/{grad}_{doc}` × 2 | El índice de unicidad no se reconstruyó con los datos viejos: sin él, las reglas no detectarían un invitado con la cédula ya usada. |
+| Fecha | Versión | Qué se publicó | Quién |
+|---|---|---|---|
+| antes del 22-dic-2026 | 2.4.1+1 | Lo que está hoy en línea. Sin registro de qué cambios incluye. | |
+| _pendiente_ | 2.5.0+2 | PR 1 a 5: histórico, rediseño, seguridad y correcciones de la evaluación | |
 
-**El orden importa:** primero `limpieza.js` y después `arreglos.js`, para no
-crear índices apuntando a invitados que se van a borrar.
+## Datos de prueba
 
----
-
-## Comprobación final
-
-1. `firebase emulators:exec` con `rules-tests\ejecutar.ps1` → 53/53.
-2. Abrir `hosting/confirmar.html` y `hosting/invitados.html` en el navegador.
-3. Comprobar en la app: Graduandos → Invitaciones → **anular** un invitado de
-   prueba y ver que los cupos se renumeran sin huecos.
-4. Botón **Cerrar jornada** → debe aparecer en la bitácora con los accesos del día.
-
-## Rollback
-
-- **Reglas:** `git show HEAD:apolo_udes/firestore.rules > firestore.rules` y
-  volver a desplegar.
-- **Hosting:** recompilar con la versión anterior y volver a desplegar.
-- **Datos:** solo desde la copia de seguridad del paso 5.
+`limpieza.js` y `arreglos.js` son para los datos de prueba viejos: muestran lo que
+harían y solo escriben con `--aplicar`. Al terminar una ceremonia real se usa
+`admin-scripts/fin-ceremonia.js`.

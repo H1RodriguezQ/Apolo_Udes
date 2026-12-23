@@ -37,6 +37,6 @@ if ($destino -eq 'apk') {
 } else {
   $clave = Leer 'recaptcha-key.txt'
   if ($clave) { $extra += "--dart-define=RECAPTCHA_KEY=$clave"; Write-Host 'App Check: activado para la web.' -ForegroundColor Green }
-  else { Write-Host 'App Check: sin clave de reCAPTCHA, la web sale sin App Check.' -ForegroundColor Yellow }
+  else { Write-Host 'App Check: se usa la clave de lib/main.dart.' -ForegroundColor Green }
   flutter build web --release @extra
 }

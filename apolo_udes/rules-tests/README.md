@@ -2,7 +2,7 @@
 
 `firestore.rules` es la **segunda capa de validación**: la primera vive en la
 app (`lib/core/validators/validadores_graduando.dart`) y en la página pública
-(`web/invitados.html`). Este directorio comprueba que las reglas hacen lo que
+(`web/js/invitados-validaciones.js`). Este directorio comprueba que las reglas hacen lo que
 la app asume y que no se cuela nada por el lado del servidor.
 
 Todo corre contra el **emulador de Firestore con las reglas reales del
@@ -24,12 +24,12 @@ JRE portátil) y el CLI de Firebase (`npm install -g firebase-tools`). No
 requiere iniciar sesión en Firebase: el proyecto se llama `demo-apolo`, que es
 un identificador de demostración y por eso nunca toca la nube.
 
-## Qué comprueba (53 casos)
+## Qué comprueba `casos.ps1` (67 casos)
 
 | Bloque | Cubre |
 | --- | --- |
 | A | Denegación por defecto y documentos realmente públicos (`graduandos_publico`, `configuracion`, `invitados` de la página de confirmación) |
-| B | Matriz de roles sobre `graduandos`: consulta, operador, admin, perfil inactivo y usuario sin perfil |
+| B | Matriz de roles: los datos completos de `graduandos` (cédula, correo, teléfono) solo los lee el administrador; el operador usa `graduandos_publico` |
 | C | `configuracion` solo la escribe el administrador |
 | D | `usuarios`: lectura propia vs ajena, creación válida, correo inválido, operador sin punto de validación, no autoeliminarse |
 | E | `validaciones`: solo inserción, solo el propio `puntoValidacion`, `operadorId` propio y sin borrado ni edición (sin repudio) |
@@ -45,10 +45,9 @@ reinicio al recargar, límites de `minutosRegistro`). Usa
 `@firebase/rules-unit-testing`:
 
 ```powershell
-cd rules-tests
-npm install --no-save firebase firebase-tools @firebase/rules-unit-testing
-$env:REGLAS = "..\firestore.rules"
-npx firebase emulators:exec --only firestore --project demo-apolo "node tiempo-registro.test.mjs"
+cd C:\Apolo-Udes\apolo_udes
+npm ci
+npm run test:reglas
 ```
 
 ### Correo o celular del invitado (`contacto-invitado.test.mjs`)
@@ -56,7 +55,14 @@ npx firebase emulators:exec --only firestore --project demo-apolo "node tiempo-r
 9 casos: el invitado se registra con correo, con celular o con los dos, pero
 nunca sin ninguno; el celular es colombiano de 10 dígitos que empieza por 3
 (sin `+57`, que la página quita antes). Se ejecuta igual que la anterior,
-cambiando el nombre del archivo.
+con el mismo comando.
+
+### Permisos, autorización de datos y anulación (`permisos.test.mjs`)
+
+23 casos: qué puede leer cada rol en las 13 colecciones, que ningún invitado
+entra sin la prueba de la autorización de datos (fecha del servidor y versión
+del aviso), que un invitado anulado ya no puede responder y que anular a uno
+renumera los cupos. Va en el mismo comando.
 
 ## Notas técnicas (por qué está escrito así)
 

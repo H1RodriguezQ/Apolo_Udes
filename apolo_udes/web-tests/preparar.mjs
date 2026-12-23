@@ -1,6 +1,6 @@
 // Crea firebase.pruebas.json: el firebase.json del proyecto, tal cual (mismas
 // cabeceras de seguridad y mismas reglas), pero sirviendo web/ sin compilar la
-// app. Con `node preparar.mjs build/web` sirve la app ya compilada.
+// app. Con `node preparar.mjs build/web-pruebas` sirve la app ya compilada.
 import { readFileSync, writeFileSync } from 'node:fs';
 const raiz = new URL('../', import.meta.url);
 const c = JSON.parse(readFileSync(new URL('firebase.json', raiz), 'utf8'));

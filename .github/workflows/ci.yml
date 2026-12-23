@@ -29,11 +29,11 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       # La misma app, conectada a los emuladores, para abrirla en el navegador.
-      - run: flutter build web --release --dart-define=EMULADOR=true
+      - run: flutter build web --release --dart-define=EMULADOR=true -o build/web-pruebas
       - uses: actions/upload-artifact@v4
         with:
-          name: web
-          path: apolo_udes/build/web
+          name: web-pruebas
+          path: apolo_udes/build/web-pruebas
           retention-days: 3
 
   emuladores:
@@ -71,8 +71,8 @@ jobs:
         run: npm run test:paginas
       - uses: actions/download-artifact@v4
         with:
-          name: web
-          path: apolo_udes/build/web
+          name: web-pruebas
+          path: apolo_udes/build/web-pruebas
       - name: App compilada en el navegador
         working-directory: apolo_udes
         run: npm run test:app

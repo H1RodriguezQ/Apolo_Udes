@@ -1,0 +1,66 @@
+[
+  {
+    "escenario": "A. Flujo normal (2 tablets)",
+    "asistentes": 110,
+    "permitidos": 110,
+    "errores": 0,
+    "duracionSeg": 2.48,
+    "lecturasPorSeg": 44.4,
+    "latenciaMs": {
+      "promedio": 45,
+      "p50": 35.8,
+      "p95": 76.1,
+      "maximo": 287.8
+    }
+  },
+  {
+    "escenario": "A. Flujo normal (2 tablets)",
+    "asistentes": 500,
+    "permitidos": 500,
+    "errores": 0,
+    "duracionSeg": 4.79,
+    "lecturasPorSeg": 104.4,
+    "latenciaMs": {
+      "promedio": 18.9,
+      "p50": 18,
+      "p95": 29.5,
+      "maximo": 45.7
+    }
+  },
+  {
+    "escenario": "A. Flujo normal (2 tablets)",
+    "asistentes": 1000,
+    "permitidos": 1000,
+    "errores": 0,
+    "duracionSeg": 6.34,
+    "lecturasPorSeg": 157.6,
+    "latenciaMs": {
+      "promedio": 12.6,
+      "p50": 11.6,
+      "p95": 20.6,
+      "maximo": 51.3
+    }
+  },
+  {
+    "escenario": "B. Doble escaneo simultáneo",
+    "codigos": 200,
+    "entradasUnicas": 200,
+    "entradasDobles": 0,
+    "ninguna": 0,
+    "correcto": true
+  },
+  {
+    "escenario": "C. Estrés (50 lecturas a la vez)",
+    "asistentes": 1000,
+    "permitidos": 1000,
+    "errores": 0,
+    "duracionSeg": 2.24,
+    "lecturasPorSeg": 446.4,
+    "latenciaMs": {
+      "promedio": 110.8,
+      "p50": 101.7,
+      "p95": 200.8,
+      "maximo": 323
+    }
+  }
+]

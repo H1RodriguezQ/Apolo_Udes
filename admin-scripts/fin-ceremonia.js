@@ -79,7 +79,7 @@ async function main() {
     viejos.forEach((f) => fs.unlinkSync(f));
     console.log("  [OK] " + viejos.length + " respaldos viejos borrados.");
   }
-  console.log("\n  Falta a mano: el respaldo de hoy, el Excel de graduandos y los correos enviados tambien\n" +
+  console.log("\n  Falta a mano: el respaldo de hoy, el Excel de graduandos, la lista de entrada y los correos enviados tambien\n" +
     "  tienen datos personales. Borralos cuando ya no hagan falta (maximo 30 dias despues).\n");
 }
 

@@ -165,3 +165,17 @@ test("datos de una persona: consulta, borrado y cupos sin huecos", async () => {
   assert.match(correr("datos-persona.js", "--documento", "1098765432", "--aplicar").salida, /eliminalo en la app/);
   assert.equal(correr("datos-persona.js", "--documento", "abc").codigo, 1);
 });
+
+test("lista para imprimir: solo quienes pueden entrar, sin cédula completa ni HTML ajeno", async () => {
+  await sembrar();
+  await db.doc("invitados/i1").update({ estado: "anulado" });
+  await db.doc("invitados/i2").update({ confirmacion: "rechazado" });
+  await db.doc("invitados/i4").set({ nombreInvitado: "<b>Zoe</b>", documento: "1098765404", graduandoNombre: "Ana" });
+  await db.doc("directivos/d2").set({ nombre: "Beto", cargo: "Decano", confirmacion: "confirmado" });
+  const r = correr("lista-entrada.js");
+  assert.equal(r.codigo, 0, r.salida);
+  const html = fs.readFileSync(path.join(respaldos(), fs.readdirSync(respaldos()).find((f) => f.startsWith("lista"))), "utf8");
+  assert.match(html, /3 personas/);
+  assert.ok(html.includes("&lt;b&gt;Zoe") && html.includes("··· 5404") && html.includes("Beto") && html.includes("Otra"));
+  for (const no of ["1098765404", "Pepe", "Luz Mar", ">Dir<", "<b>"]) assert.ok(!html.includes(no), no);
+});

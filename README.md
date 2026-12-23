@@ -45,9 +45,11 @@ Capturas con datos de ejemplo (no son personas reales).
 | [`apolo_udes/`](apolo_udes/) | App Flutter, páginas web públicas (`web/`) y `firestore.rules`. **Su [README](apolo_udes/README.md) es la documentación principal.** |
 | `apolo_udes/test/` | Pruebas de unidad de los validadores |
 | `apolo_udes/rules-tests/` | Pruebas de las reglas de Firestore contra el emulador |
-| `apolo_udes/deploy/` | Guía de despliegue y limpieza de Firestore |
+| `apolo_udes/web-tests/` | Pruebas de las páginas y de la app en un navegador real |
+| `apolo_udes/deploy/` | Guía para publicar y registro de versiones |
+| `apolo_udes/docs/seguridad/` | Seguridad, datos personales (Ley 1581), incidentes y día de la ceremonia |
 | [`apps-script/`](apps-script/) | Servidor de correos (Google Apps Script): plantillas, QR e imágenes de los correos |
-| `admin-scripts/` | Scripts de Node para tareas de administración |
+| [`admin-scripts/`](admin-scripts/) | Respaldo, restauración, borrado al terminar la ceremonia y solicitudes de datos |
 
 Las credenciales de servicio van en `claves/`, que **nunca** se sube al repositorio.
 
@@ -64,7 +66,7 @@ Publicar la app web y las páginas públicas:
 ```powershell
 cd apolo_udes
 flutter build web
-firebase deploy --only hosting
+firebase deploy --only firestore:rules,hosting
 ```
 
 Sitio publicado: <https://apolo-udes.web.app>
